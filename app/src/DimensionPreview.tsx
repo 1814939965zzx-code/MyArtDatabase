@@ -409,8 +409,9 @@ export function DimensionPreview({
   const gridTicks = useMemo(() => gridTicksFor(activeGridDivisions), [activeGridDivisions]);
 
   /**
-   * 所有素材（包括单图和固定图片）统一按当前网格格心定位：
+   * 所有素材（包括单图和固定图片）静止时统一按当前网格格心定位：
    * 与聚堆使用同一个格子中心和同一套轴向映射，单图不再停在原始坐标的任意位置。
+   * 拖动中的单图不走这里，按 rawDisplayPoint 自由跟随指针。
    */
   function snappedDisplayPoint(values: Record<string, number>) {
     if (!selected.length) return { x: 500, y: 500, z: 0 };
@@ -424,7 +425,17 @@ export function DimensionPreview({
     return { x, y, z };
   }
 
-  /** 拖动时把选中维度吸附到当前格心（存为整数），让单图也按刻度逐格移动。 */
+  /** 拖动过程中按真实值自由摆放，不吸附；松手后才回到格心。 */
+  function rawDisplayPoint(values: Record<string, number>) {
+    if (!selected.length) return { x: 500, y: 500, z: 0 };
+    return {
+      x: values[selected[0].id] ?? 500,
+      y: mode >= 2 ? 1000 - (values[selected[1].id] ?? 500) : 500,
+      z: mode === 3 ? (values[selected[2].id] ?? 500) - 500 : 0,
+    };
+  }
+
+  /** 松手时把选中维度吸附到目标格心（存为整数）。 */
   function snapSelectedValues(values: Record<string, number>) {
     if (!selected.length) return { ...values };
     const next = { ...values };
@@ -2231,6 +2242,7 @@ export function DimensionPreview({
     if (!plane || !selected.length) return;
     // 拖动起点用当前格心，保证从吸附后的位置抓起时不跳变
     const startPoint = snappedDisplayPoint(currentValues);
+    const startSnappedValues = snapSelectedValues(currentValues);
     const startLocalX = (startPoint.x / 1000 - .5) * plane.offsetWidth;
     const startLocalY = (startPoint.y / 1000 - .5) * plane.offsetHeight;
     const startLocalZ = startPoint.z * plane.offsetWidth / 1000;
@@ -2248,9 +2260,13 @@ export function DimensionPreview({
       grabOffsetY: startLocalY - (pointerOnPlane?.y ?? startLocalY),
       moved: false,
     };
-    dragValues.current = currentValues;
+    if (!readOnly) {
+      // 按下瞬间先落到格心，随后自由拖动；不这样会在按下时跳到原始坐标
+      dragValues.current = startSnappedValues;
+      setOverrides((current) => ({ ...current, [asset.id]: startSnappedValues }));
+      setDraggingAssetId(asset.id);
+    }
     clearFan();
-    if (!readOnly) setDraggingAssetId(asset.id);
   }
 
   function moveAsset(event: PointerEvent<HTMLElement>) {
@@ -2264,7 +2280,8 @@ export function DimensionPreview({
     const dy = event.clientY - active.startY;
     if (Math.hypot(dx, dy) > 3) active.moved = true;
 
-    const next = { ...active.startValues };
+    // 从吸附后的格心开始自由拖动；未移动时也保持格心，不会跳到原始坐标
+    const next = { ...active.startValues, ...snapSelectedValues(active.startValues) };
     const pointerOnPlane = unprojectPointerToPlane(event.clientX, event.clientY, active.startLocalZ);
     if (pointerOnPlane) {
       const localX = pointerOnPlane.x + active.grabOffsetX;
@@ -2274,11 +2291,10 @@ export function DimensionPreview({
         next[selected[1].id] = clampValue((.5 - localY / plane.offsetHeight) * 1000);
       }
     }
-    // 单图也按当前刻度逐格移动：拖动过程中把坐标吸附到格心
-    const snappedNext = snapSelectedValues(next);
-    dragValues.current = snappedNext;
-    setOverrides((current) => ({ ...current, [active.assetId]: snappedNext }));
-    setDropTargetClusterKey(computeDropTarget(snappedNext));
+    // 拖动过程中保持自由移动，不吸附；松手时再按目标格心结算
+    dragValues.current = next;
+    setOverrides((current) => ({ ...current, [active.assetId]: next }));
+    setDropTargetClusterKey(computeDropTarget(next));
   }
 
   async function endAssetMove(event: PointerEvent<HTMLElement>) {
@@ -2299,9 +2315,10 @@ export function DimensionPreview({
       return;
     }
     const startSnapped = snapSelectedValues(active.startValues);
+    const targetSnapped = snapSelectedValues(dragValues.current);
     const changedValues = Object.fromEntries(
       selected
-        .map((dimension) => [dimension.id, dragValues.current[dimension.id] ?? 500] as const)
+        .map((dimension) => [dimension.id, targetSnapped[dimension.id] ?? 500] as const)
         .filter(([id, value]) => value !== (startSnapped[id] ?? 500)),
     );
     if (Object.keys(changedValues).length) {
@@ -2694,8 +2711,8 @@ export function DimensionPreview({
                   const values = { ...asset.dimensionValues, ...overrides[asset.id] };
                   const isHoverSource = hoverPreview?.asset.id === asset.id;
                   const octantHidden = !assetBelongsToIsolatedOctant(values);
-                  // 单图与堆共用格心：即使不是堆，也定位到所在格子的中心
-                  const snapped = snappedDisplayPoint(values);
+                  // 拖动中的单图按真实值自由跟随指针；松手后才吸附回格心
+                  const snapped = draggingAssetId === asset.id ? rawDisplayPoint(values) : snappedDisplayPoint(values);
                   const x = snapped.x;
                   const y = snapped.y;
                   const z = snapped.z;
