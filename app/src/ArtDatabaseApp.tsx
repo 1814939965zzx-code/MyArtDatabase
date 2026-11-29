@@ -1602,6 +1602,7 @@ export function ArtDatabaseApp({ user, onLogout }: { user: SessionUser; onLogout
             onMessage={setMessage}
             onAssetTrashed={handleAssetTrashed}
             readOnly={readOnly}
+            canVerifyHashes={user.role === "admin"}
           />
         ) : activeArea === "home" ? (
           <HomeView

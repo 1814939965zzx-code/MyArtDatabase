@@ -1,7 +1,18 @@
 import { createHash, randomUUID } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { mkdir, open as openFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
+
+async function hashFile(filePath) {
+  return await new Promise((resolve, reject) => {
+    const hash = createHash("sha256");
+    const stream = createReadStream(filePath);
+    stream.on("data", (chunk) => hash.update(chunk));
+    stream.once("end", () => resolve(hash.digest("hex")));
+    stream.once("error", reject);
+  });
+}
 
 export class StorageError extends Error {
   constructor(message, status = 500) {
@@ -140,7 +151,7 @@ export function createLocalDiskStore({ root, thumbMax = 900, thumbQuality = 82 }
     await rename(videoTempPath, finalVideo);
     await rename(thumbTempPath, finalThumb);
     const info = await stat(finalVideo);
-    return { size: info.size, mimeType: "video/mp4" };
+    return { size: info.size, mimeType: "video/mp4", sha256: await hashFile(finalVideo) };
   }
 
   return { put, putVideoOriginal, open, remove, resolvePath, tempDir, tempPath, commitVideo };

@@ -326,10 +326,84 @@ async function checkUpload(request, { db }) {
       a.mime_type AS mimeType, a.transcode_status AS transcodeStatus, a.transcode_progress AS transcodeProgress,
       EXISTS(SELECT 1 FROM project_assets pa WHERE pa.asset_id = a.id AND pa.project_id = ?) AS inProject
     FROM assets a
-    WHERE a.sha256 = ? AND a.deleted_at IS NULL
+    WHERE COALESCE(a.source_sha256, a.sha256) = ? AND a.deleted_at IS NULL
     ORDER BY a.created_at DESC
   `).all(projectId, sha256);
   return Response.json({ duplicates });
+}
+
+async function hashFile(filePath) {
+  return await new Promise((resolve, reject) => {
+    const hash = createHash("sha256");
+    const stream = createReadStream(filePath);
+    stream.on("data", (chunk) => hash.update(chunk));
+    stream.once("end", () => resolve(hash.digest("hex")));
+    stream.once("error", reject);
+  });
+}
+
+/** 管理员维护：逐条重算磁盘哈希，修正 sha256；视频同时维护转码前/后哈希。 */
+async function verifyAssetHashes(ctx) {
+  const { db, store } = ctx;
+  const rows = db.prepare(`SELECT id, name, storage_key AS storageKey, sha256,
+    source_sha256 AS sourceSha256, transcoded_sha256 AS transcodedSha256,
+    file_size AS fileSize, mime_type AS mimeType, transcode_status AS transcodeStatus
+    FROM assets WHERE deleted_at IS NULL ORDER BY created_at`).all();
+  let checked = 0;
+  let matched = 0;
+  let updated = 0;
+  let missing = 0;
+  const details = [];
+  const update = db.prepare("UPDATE assets SET sha256 = ?, source_sha256 = ?, transcoded_sha256 = ?, file_size = ? WHERE id = ?");
+
+  for (const row of rows) {
+    if (!row.storageKey) {
+      missing += 1;
+      if (details.length < 100) details.push({ id: row.id, name: row.name, reason: "missing_storage_key" });
+      continue;
+    }
+    let actual;
+    let size;
+    try {
+      const filePath = store.resolvePath(row.storageKey, "original");
+      actual = await hashFile(filePath);
+      size = (await stat(filePath)).size;
+    } catch {
+      missing += 1;
+      if (details.length < 100) details.push({ id: row.id, name: row.name, reason: "missing_file" });
+      continue;
+    }
+
+    checked += 1;
+    const isVideo = String(row.mimeType || "").startsWith("video/") || Boolean(row.transcodeStatus);
+    const oldSha = row.sha256 || "";
+    let source = row.sourceSha256;
+    let transcoded = row.transcodedSha256;
+    let changed = actual !== oldSha || size !== row.fileSize;
+
+    if (isVideo) {
+      if (!source) {
+        source = oldSha || actual;
+        changed = true;
+      }
+      if (row.transcodeStatus === "ready" && transcoded !== actual) {
+        transcoded = actual;
+        changed = true;
+      }
+    }
+
+    if (!changed) {
+      matched += 1;
+      continue;
+    }
+    update.run(actual, source, transcoded, size, row.id);
+    updated += 1;
+    if (details.length < 100) {
+      details.push({ id: row.id, name: row.name, oldSha, sha256: actual, sourceSha256: source, transcodedSha256: transcoded });
+    }
+  }
+
+  return Response.json({ checked, matched, updated, missing, details });
 }
 
 async function upload(request, { db, store, user }) {
@@ -361,7 +435,7 @@ async function upload(request, { db, store, user }) {
 
     const buffer = Buffer.from(await file.arrayBuffer());
     const sha256 = createHash("sha256").update(buffer).digest("hex");
-    const duplicate = db.prepare("SELECT id, name FROM assets WHERE sha256 = ? AND deleted_at IS NULL LIMIT 1").get(sha256);
+    const duplicate = db.prepare("SELECT id, name FROM assets WHERE COALESCE(source_sha256, sha256) = ? AND deleted_at IS NULL LIMIT 1").get(sha256);
     if (duplicate && !allowDuplicate) {
       return Response.json({ error: "发现完全相同的素材", duplicate }, { status: 409 });
     }
@@ -375,10 +449,10 @@ async function upload(request, { db, store, user }) {
     const dimensions = db.prepare("SELECT id FROM project_dimensions WHERE project_id = ? ORDER BY sort_order").all(projectId);
     try {
       transaction(db, () => {
-        db.prepare(`INSERT INTO assets (id, name, file_name, sha256, file_size, width, height, mime_type, duration, transcode_status, description, notes, source_url, storage_key, thumbnail_key, created_by, created_by_name)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        db.prepare(`INSERT INTO assets (id, name, file_name, sha256, source_sha256, file_size, width, height, mime_type, duration, transcode_status, description, notes, source_url, storage_key, thumbnail_key, created_by, created_by_name)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
           .run(
-            id, name, file.name, sha256, file.size,
+            id, name, file.name, sha256, kind === "video" ? sha256 : null, file.size,
             stored.width ?? 0, stored.height ?? 0, file.type,
             kind === "video" ? 0 : 0, kind === "video" ? "processing" : null,
             description, notes, sourceUrl,
@@ -444,11 +518,11 @@ async function replaceAssetMedia(request, { db, store }) {
       : await store.put(buffer, file.type);
     storedId = stored.id;
     const result = db.prepare(`UPDATE assets SET
-      file_name = ?, sha256 = ?, file_size = ?, width = ?, height = ?, mime_type = ?,
+      file_name = ?, sha256 = ?, source_sha256 = ?, transcoded_sha256 = NULL, file_size = ?, width = ?, height = ?, mime_type = ?,
       duration = ?, transcode_status = ?, storage_key = ?, thumbnail_key = ?, thumbnail_url = NULL
       WHERE id = ? AND deleted_at IS NULL`)
       .run(
-        fileName, stored.sha256, stored.size,
+        fileName, stored.sha256, kind === "video" ? stored.sha256 : null, stored.size,
         stored.width ?? 0, stored.height ?? 0, stored.mimeType,
         kind === "video" ? 0 : 0, kind === "video" ? "processing" : null,
         stored.id, kind === "video" ? null : stored.id, id,
@@ -1606,6 +1680,11 @@ export async function handleApi(request, ctx) {
     if (pathname === "/api/media" && method === "GET") return await media(request, ctx);
     if (pathname === "/api/extension" && method === "GET") return await downloadExtension(request, ctx);
 
+    if (pathname === "/api/assets/verify-hashes" && method === "POST") {
+      const denied = requireAdmin(ctx);
+      if (denied) return denied;
+      return await verifyAssetHashes(ctx);
+    }
     if (pathname === "/api/assets/restore" && method === "POST") return await restoreAsset(request, ctx);
     if (pathname === "/api/assets/retranscode" && method === "POST") return await retranscodeAsset(request, ctx);
     if (pathname === "/api/assets/image" && method === "POST") return await replaceAssetMedia(request, ctx);

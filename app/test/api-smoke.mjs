@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { closeSync, openSync } from "node:fs";
 import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
@@ -977,6 +978,31 @@ assert.equal(videoEntry.mimeType, "video/mp4", "转码后 mime 应为 video/mp4"
 assert.ok(videoEntry.width > 0 && videoEntry.height > 0, "转码后应写入分辨率");
 assert.ok(videoEntry.thumbnailUrl, "转码后应有封面");
 assert.equal(videoEntry.transcodeProgress, 100, "转码完成后进度应为 100");
+
+// 视频同时保留转码前（原文件）与转码后（当前磁盘）哈希；sha256 跟随当前磁盘文件
+{
+  const hashDb = new DatabaseSync(path.join(tmp, "app.db"));
+  const row = hashDb.prepare("SELECT storage_key AS storageKey, sha256, source_sha256 AS sourceSha256, transcoded_sha256 AS transcodedSha256 FROM assets WHERE id = ?").get(videoUpload.id);
+  const actual = createHash("sha256").update(await readFile(path.join(process.env.STORE_ROOT, "blobs", row.storageKey))).digest("hex");
+  assert.equal(row.sha256, actual, "视频 sha256 应等于当前磁盘文件哈希");
+  assert.equal(row.transcodedSha256, actual, "转码后哈希应记录当前转码文件");
+  assert.equal(row.sourceSha256, videoUpload.sha256, "转码前哈希应保留上传原文件哈希");
+  assert.notEqual(row.sourceSha256, row.transcodedSha256, "转码前后哈希应为两份不同的值");
+
+  const dupVideo = await json(await post(`${base}/api/uploads/check`, { sha256: videoUpload.sha256 }));
+  assert.ok(dupVideo.duplicates.some((item) => item.id === videoUpload.id), "重复检测应继续使用转码前哈希命中视频");
+
+  hashDb.prepare("UPDATE assets SET sha256 = ?, transcoded_sha256 = NULL WHERE id = ?").run("0".repeat(64), videoUpload.id);
+  hashDb.close();
+  const verified = await json(await fetch(`${base}/api/assets/verify-hashes`, { method: "POST" }));
+  assert.ok(verified.updated >= 1, "哈希校验应修正不匹配的视频");
+  const verifyDb = new DatabaseSync(path.join(tmp, "app.db"));
+  const fixed = verifyDb.prepare("SELECT sha256, source_sha256 AS sourceSha256, transcoded_sha256 AS transcodedSha256 FROM assets WHERE id = ?").get(videoUpload.id);
+  verifyDb.close();
+  assert.equal(fixed.sha256, actual, "校验后当前哈希应恢复为磁盘哈希");
+  assert.equal(fixed.transcodedSha256, actual, "校验后转码哈希应恢复为磁盘哈希");
+  assert.equal(fixed.sourceSha256, videoUpload.sha256, "校验不得覆盖转码前哈希");
+}
 
 const vOriginal = await fetch(`${base}/api/media?id=${videoUpload.id}`);
 assert.equal(vOriginal.status, 200);

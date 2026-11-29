@@ -9,6 +9,7 @@ import {
   ImageIcon,
   Images,
   RotateCcw,
+  ShieldCheck,
   Trash2,
   X,
 } from "lucide-react";
@@ -75,6 +76,7 @@ export function AllAssetsView({
   onMessage,
   onAssetTrashed,
   readOnly = false,
+  canVerifyHashes = false,
 }: {
   assets: LibraryAsset[];
   projects: LibraryProject[];
@@ -86,6 +88,8 @@ export function AllAssetsView({
   onAssetTrashed?: (asset: { id: string; name: string }) => void;
   /** 游客只读：隐藏替换/删除/AI/添加项目等写入口，Metadata 只读展示。 */
   readOnly?: boolean;
+  /** 管理员：显示素材哈希校验入口。 */
+  canVerifyHashes?: boolean;
 }) {
   const [cardWidth, setCardWidth] = useAssetCardWidth();
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
@@ -101,6 +105,7 @@ export function AllAssetsView({
   const [error, setError] = useState("");
   const [tagDict, setTagDict] = useState<TagEntry[]>([]);
   const [aiTagBusy, setAiTagBusy] = useState(false);
+  const [hashVerifyBusy, setHashVerifyBusy] = useState(false);
   const metadataEditorRef = useRef<AssetMetadataEditorHandle>(null);
 
   const globalTags = useMemo(
@@ -317,6 +322,21 @@ export function AllAssetsView({
     }
   }
 
+  async function verifyHashes() {
+    setHashVerifyBusy(true);
+    try {
+      const data = await request<{ checked: number; matched: number; updated: number; missing: number }>("/api/assets/verify-hashes", { method: "POST" });
+      const parts = [`检查 ${data.checked} 个`, `匹配 ${data.matched} 个`, `更新 ${data.updated} 个`];
+      if (data.missing) parts.push(`缺失 ${data.missing} 个`);
+      onMessage(`素材哈希校验完成：${parts.join("，")}`);
+      await onRefresh();
+    } catch (reason) {
+      onMessage(`哈希校验失败：${reason instanceof Error ? reason.message : "未知错误"}`);
+    } finally {
+      setHashVerifyBusy(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex min-h-[65vh] items-center justify-center gap-2 text-md text-muted">
@@ -342,6 +362,18 @@ export function AllAssetsView({
 
       <div className="mx-[42px] mb-[18px] flex items-center justify-end gap-2.5 max-md:mx-6">
         <AssetCardWidthControl value={cardWidth} onChange={setCardWidth} />
+        {canVerifyHashes && !readOnly ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<ShieldCheck size={14} aria-hidden />}
+            loading={hashVerifyBusy}
+            disabled={hashVerifyBusy}
+            onClick={() => void verifyHashes()}
+          >
+            校验哈希
+          </Button>
+        ) : null}
       </div>
 
       {filteredAssets.length ? (

@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS assets (
   storage_key TEXT,
   thumbnail_key TEXT,
   sha256 TEXT,
+  source_sha256 TEXT,
+  transcoded_sha256 TEXT,
   file_size INTEGER NOT NULL DEFAULT 0,
   width INTEGER NOT NULL DEFAULT 0,
   height INTEGER NOT NULL DEFAULT 0,
@@ -416,6 +418,17 @@ function migrateAnnouncementScopes(db) {
   }
 }
 
+function ensureAssetHashColumns(db) {
+  const columns = db.prepare("PRAGMA table_info(assets)").all().map((column) => column.name);
+  if (!columns.includes("source_sha256")) db.exec("ALTER TABLE assets ADD COLUMN source_sha256 TEXT");
+  if (!columns.includes("transcoded_sha256")) db.exec("ALTER TABLE assets ADD COLUMN transcoded_sha256 TEXT");
+  db.exec("CREATE INDEX IF NOT EXISTS assets_source_sha256_idx ON assets(source_sha256)");
+  // 旧视频的 sha256 是转码前/原文件哈希：迁移时先作为 source 保留，当前磁盘哈希由校验接口重新计算。
+  db.prepare(`UPDATE assets SET source_sha256 = sha256
+    WHERE source_sha256 IS NULL AND sha256 IS NOT NULL
+      AND (transcode_status IS NOT NULL OR mime_type LIKE 'video/%')`).run();
+}
+
 export function openDatabase(dbPath, { seedDemo = false } = {}) {
   if (dbPath !== ":memory:") mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
@@ -430,5 +443,6 @@ export function openDatabase(dbPath, { seedDemo = false } = {}) {
   // 否则空库/路径配置错误会被静默伪装成“示例素材库”。
   if (seedDemo) seed(db);
   migratePreviewPages(db);
+  ensureAssetHashColumns(db);
   return db;
 }
