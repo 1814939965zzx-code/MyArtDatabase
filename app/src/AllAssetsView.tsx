@@ -18,6 +18,7 @@ import { AssetImageReplacement } from "./AssetImageReplacement";
 import { notifyUnauthorized } from "./api";
 import { formatDuration, isVideoMime, transcodePercent, useTranscodePolling, videoStatusOf } from "./assetMedia";
 import { TagFilterBar } from "./TagFilterBar";
+import { rangeBetweenIds } from "./rangeSelection";
 import type { TagEntry } from "./TagManager";
 import { useProgressiveImage } from "./useProgressiveImage";
 import { AssetCard } from "./components/library/AssetCard";
@@ -94,6 +95,7 @@ export function AllAssetsView({
   const [detailNav, setDetailNav] = useState<string[] | null>(null);
   const [assignAssetId, setAssignAssetId] = useState<string | null>(null);
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
+  const assignProjectAnchorRef = useRef<string | null>(null);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -209,7 +211,29 @@ export function AllAssetsView({
   function openAssign(asset: LibraryAsset) {
     setAssignAssetId(asset.id);
     setSelectedProjectIds([]);
+    assignProjectAnchorRef.current = null;
     setError("");
+  }
+
+  function toggleAssignProject(projectId: string, checked: boolean, shiftKey = false) {
+    if (assignedIds.has(projectId)) return;
+    const availableIds = projects.filter((project) => !assignedIds.has(project.id)).map((project) => project.id);
+    const range = shiftKey ? rangeBetweenIds(availableIds, assignProjectAnchorRef.current, projectId) : null;
+    if (range) {
+      setSelectedProjectIds((current) => {
+        const next = new Set(current);
+        for (const id of range) {
+          if (checked) next.add(id);
+          else next.delete(id);
+        }
+        return [...next];
+      });
+    } else {
+      setSelectedProjectIds((current) => checked
+        ? (current.includes(projectId) ? current : [...current, projectId])
+        : current.filter((id) => id !== projectId));
+    }
+    assignProjectAnchorRef.current = projectId;
   }
 
   async function assignToProjects() {
@@ -451,7 +475,7 @@ export function AllAssetsView({
           onClose={() => setAssignAssetId(null)}
           eyebrow="PROJECT REFERENCES"
           title="添加到其他项目"
-          description={`“${assignAsset.name}”只保留一份原文件，项目中创建的是引用。`}
+          description={`“${assignAsset.name}”只保留一份原文件，项目中创建的是引用。按住 Shift 点击可连续多选。`}
           footer={
             <>
               <Button onClick={() => setAssignAssetId(null)}>取消</Button>
@@ -479,7 +503,7 @@ export function AllAssetsView({
                     aria-label={`选择项目 ${project.name}`}
                     checked={checked}
                     disabled={alreadyAssigned || busy}
-                    onChange={(event) => setSelectedProjectIds((current) => event.target.checked ? [...current, project.id] : current.filter((id) => id !== project.id))}
+                    onChange={(event) => toggleAssignProject(project.id, event.target.checked, Boolean((event.nativeEvent as unknown as { shiftKey?: boolean }).shiftKey))}
                     className="accent-sage"
                   />
                   <span className="min-w-0">

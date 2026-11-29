@@ -4,6 +4,7 @@ import { Check, KeyRound, Merge, Pencil, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AiConfigModal } from "./AiConfigModal";
 import { DeletionToast } from "./DeletionToast";
+import { rangeBetweenIds } from "./rangeSelection";
 import { Badge, Button, EmptyState, IconButton, InlineMessage, Input, Modal, SearchInput, Spinner, Tag, cn } from "./ui";
 
 export type TagEntry = {
@@ -58,6 +59,7 @@ export function TagManager({
   const [mergeSelected, setMergeSelected] = useState<string[]>([]);
   const [mergeKeptId, setMergeKeptId] = useState<string | null>(null);
   const [mergeAssets, setMergeAssets] = useState<MergeAsset[] | null>(null);
+  const mergeAnchorRef = useRef<string | null>(null);
   const [aiConfigOpen, setAiConfigOpen] = useState(false);
   const [pendingDeletion, setPendingDeletion] = useState<{
     token: string; tag: TagEntry; index: number; seconds: number;
@@ -161,6 +163,7 @@ export function TagManager({
     setError("");
     setEditingId(null);
     setMergeSelected([tag.id]); // 触发合并的那个标签默认进入备选，一次点击即可
+    mergeAnchorRef.current = tag.id;
     setMergeKeptId(null);
     setMergeMode(true);
     void loadMergeAssets();
@@ -169,6 +172,7 @@ export function TagManager({
   function exitMergeMode() {
     setMergeMode(false);
     setMergeSelected([]);
+    mergeAnchorRef.current = null;
     setMergeKeptId(null);
     setMergeAssets(null);
   }
@@ -177,9 +181,25 @@ export function TagManager({
    * 合并模式下的列表点击：只负责把标签加入/移出选择；
    * 最终保留的标签由底部标签组件指定。
    */
-  function toggleMergeRow(tag: TagEntry) {
+  function toggleMergeRow(tag: TagEntry, shiftKey = false) {
     setError("");
     setEditingId(null);
+    const nextSelected = !mergeSelected.includes(tag.id);
+    const range = shiftKey ? rangeBetweenIds(filtered.map((item) => item.id), mergeAnchorRef.current, tag.id) : null;
+    if (range) {
+      setMergeSelected((current) => {
+        const next = new Set(current);
+        for (const id of range) {
+          if (nextSelected) next.add(id);
+          else next.delete(id);
+        }
+        return [...next];
+      });
+      setMergeKeptId((current) => (current && range.includes(current) && !nextSelected ? null : current));
+      mergeAnchorRef.current = tag.id;
+      return;
+    }
+    mergeAnchorRef.current = tag.id;
     setMergeSelected((current) => current.includes(tag.id)
       ? current.filter((id) => id !== tag.id)
       : [...current, tag.id]);
@@ -365,12 +385,12 @@ export function TagManager({
                         role={mergeMode ? "button" : "listitem"}
                         tabIndex={mergeMode ? 0 : undefined}
                         aria-pressed={mergeMode ? selected : undefined}
-                        onClick={() => { if (mergeMode && !busy && editingId !== tag.id) toggleMergeRow(tag); }}
+                        onClick={(event) => { if (mergeMode && !busy && editingId !== tag.id) toggleMergeRow(tag, event.shiftKey); }}
                         onKeyDown={(event) => {
                           if (!mergeMode || busy || editingId !== tag.id) return;
                           if (event.key === "Enter" || event.key === " ") {
                             event.preventDefault();
-                            toggleMergeRow(tag);
+                            toggleMergeRow(tag, event.shiftKey);
                           }
                         }}
                       >
@@ -482,6 +502,7 @@ export function TagManager({
                 {keptTag ? <strong>{keptTag.name}</strong> : <em className="text-muted">点击下方标签选择一个最终保留的标签</em>}
               </span>
               <span>删除的标签：<em>{deletedTags.length ? deletedTags.map((tag) => tag.name).join("、") : ""}</em></span>
+              <span className="text-xs text-muted">按住 Shift 点击可连续选择标签</span>
             </div>
             <div className="flex flex-wrap items-center gap-2" role="listbox" aria-label="选择最终保留的标签">
               {selectedMergeTags.map((tag) => (

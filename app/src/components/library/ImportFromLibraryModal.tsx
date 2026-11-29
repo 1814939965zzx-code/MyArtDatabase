@@ -1,8 +1,9 @@
 "use client";
 
 import { Check, ImageIcon, Video } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { isVideoMime } from "../../assetMedia";
+import { rangeBetweenIds } from "../../rangeSelection";
 import { TagFilterBar } from "../../TagFilterBar";
 import { Button, EmptyState, Modal, SearchInput, cn } from "../../ui";
 
@@ -39,6 +40,7 @@ export function ImportFromLibraryModal({
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const rangeAnchorRef = useRef<string | null>(null);
 
   const globalTags = useMemo(
     () => [...new Set(assets.flatMap((asset) => asset.tags))].sort((a, b) => a.localeCompare(b, "zh-CN")),
@@ -65,7 +67,17 @@ export function ImportFromLibraryModal({
     [selected, existingIds],
   );
 
-  function toggle(assetId: string) {
+  function toggle(assetId: string, shiftKey = false) {
+    if (existingIds.has(assetId)) return;
+    if (shiftKey) {
+      const range = rangeBetweenIds(selectableIds, rangeAnchorRef.current, assetId);
+      if (range) {
+        setSelected((current) => [...new Set([...current, ...range])]);
+        rangeAnchorRef.current = assetId;
+        return;
+      }
+    }
+    rangeAnchorRef.current = assetId;
     setSelected((current) => current.includes(assetId)
       ? current.filter((id) => id !== assetId)
       : [...current, assetId]);
@@ -94,7 +106,7 @@ export function ImportFromLibraryModal({
       bodyClassName="min-h-0 flex-1"
       eyebrow="IMPORT ASSETS"
       title="从全部素材导入到素材库"
-      description={`选择一个或多个全局素材加入“${projectName}”的项目素材库；只建立引用，不复制文件。`}
+      description={`选择一个或多个全局素材加入“${projectName}”的项目素材库；只建立引用，不复制文件。按住 Shift 点击可连续多选。`}
       footer={
         <>
           <Button type="button" onClick={onClose} disabled={busy}>
@@ -123,11 +135,11 @@ export function ImportFromLibraryModal({
           variant="ghost"
           size="xs"
           disabled={busy || !selectableIds.length}
-          onClick={() => setSelected((current) => [...new Set([...current, ...selectableIds])])}
+          onClick={() => { rangeAnchorRef.current = null; setSelected((current) => [...new Set([...current, ...selectableIds])]); }}
         >
           选择筛选结果
         </Button>
-        <Button variant="ghost" size="xs" disabled={busy || !selected.length} onClick={() => setSelected([])}>
+        <Button variant="ghost" size="xs" disabled={busy || !selected.length} onClick={() => { rangeAnchorRef.current = null; setSelected([]); }}>
           清空选择
         </Button>
       </div>
@@ -147,7 +159,7 @@ export function ImportFromLibraryModal({
                 active ? "border-accent outline outline-1 outline-accent" : "border-line hover:border-line-strong",
                 already && "cursor-not-allowed opacity-45",
               )}
-              onClick={() => toggle(asset.id)}
+              onClick={(event) => toggle(asset.id, event.shiftKey)}
             >
               <span className="relative grid h-[100px] w-full place-items-center overflow-hidden bg-surface-sunken">
                 {asset.thumbnailUrl ? (

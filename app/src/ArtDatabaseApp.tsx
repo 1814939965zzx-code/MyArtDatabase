@@ -45,6 +45,7 @@ import type { DimensionUndoBridge } from "./DimensionPreview";
 import { mergePreviewPage, useDimensionSync } from "./sync/dimensionSync";
 import { HomeView } from "./HomeView";
 import { TagFilterBar } from "./TagFilterBar";
+import { rangeBetweenIds } from "./rangeSelection";
 import { TagManager, type TagEntry } from "./TagManager";
 import { TokenSettingsModal } from "./TokenSettingsModal";
 import { TrashView, type TrashedAsset } from "./TrashView";
@@ -246,6 +247,7 @@ export function ArtDatabaseApp({ user, onLogout }: { user: SessionUser; onLogout
   const [projectSelectMode, setProjectSelectMode] = useState(false);
   const [projectSelectedIds, setProjectSelectedIds] = useState<string[]>([]);
   const projectCheckAllRef = useRef<HTMLInputElement>(null);
+  const projectSelectAnchorRef = useRef<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [importLoading, setImportLoading] = useState(false);
   // 索引按当前导航顺序实时计算，导航过期时自动不显示
@@ -1096,15 +1098,32 @@ export function ArtDatabaseApp({ user, onLogout }: { user: SessionUser; onLogout
 
   function enterProjectSelectMode() {
     setProjectSelectedIds([]);
+    projectSelectAnchorRef.current = null;
     setProjectSelectMode(true);
   }
 
   function exitProjectSelectMode() {
     setProjectSelectMode(false);
+    projectSelectAnchorRef.current = null;
     setProjectSelectedIds([]);
   }
 
-  function toggleProjectAssetSelection(assetId: string, checked: boolean) {
+  function toggleProjectAssetSelection(assetId: string, checked: boolean, shiftKey = false) {
+    const visibleIds = filteredAssets.map((asset) => asset.id);
+    const range = shiftKey ? rangeBetweenIds(visibleIds, projectSelectAnchorRef.current, assetId) : null;
+    if (range) {
+      setProjectSelectedIds((current) => {
+        const next = new Set(current);
+        for (const id of range) {
+          if (checked) next.add(id);
+          else next.delete(id);
+        }
+        return [...next];
+      });
+      projectSelectAnchorRef.current = assetId;
+      return;
+    }
+    projectSelectAnchorRef.current = assetId;
     setProjectSelectedIds((current) => checked
       ? (current.includes(assetId) ? current : [...current, assetId])
       : current.filter((id) => id !== assetId));
@@ -1112,6 +1131,7 @@ export function ArtDatabaseApp({ user, onLogout }: { user: SessionUser; onLogout
 
   /** 全选/取消全选只作用于当前筛选结果（收藏分类、搜索词、标签筛选都会生效）。 */
   function toggleAllProjectAssets(checked: boolean) {
+    projectSelectAnchorRef.current = null;
     setProjectSelectedIds((current) => {
       const visibleIds = filteredAssets.map((asset) => asset.id);
       if (checked) return [...new Set([...current, ...visibleIds])];
@@ -1654,6 +1674,17 @@ export function ArtDatabaseApp({ user, onLogout }: { user: SessionUser; onLogout
                     </>
                   )}
                   <AssetCardWidthControl value={cardWidth} onChange={setCardWidth} />
+                  {!readOnly && !projectSelectMode ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<FolderInput size={14} aria-hidden />}
+                      loading={importLoading}
+                      onClick={() => void openImportModal()}
+                    >
+                      添加素材
+                    </Button>
+                  ) : null}
                 </div>
               </div>
               <div className="px-3.5 py-3">
@@ -1681,7 +1712,7 @@ export function ArtDatabaseApp({ user, onLogout }: { user: SessionUser; onLogout
                       busy={busy}
                       favorite={!projectSelectMode && asset.favorite}
                       thumbnailLoading={index > 3 ? "lazy" : "eager"}
-                      onOpen={() => projectSelectMode ? toggleProjectAssetSelection(asset.id, !checked) : openLibraryAsset(asset.id)}
+                      onOpen={(event) => projectSelectMode ? toggleProjectAssetSelection(asset.id, !checked, event?.shiftKey) : openLibraryAsset(asset.id)}
                     />
                   );
                 })}

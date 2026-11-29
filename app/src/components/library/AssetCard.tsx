@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { ImageIcon, Star, Video } from "lucide-react";
 import { formatDuration, isVideoMime, transcodePercent } from "../../assetMedia";
 import { cn } from "../../ui";
@@ -23,7 +23,7 @@ export type AssetCardProps = {
   checked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
   busy?: boolean;
-  onOpen?: () => void;
+  onOpen?: (event?: MouseEvent<HTMLElement>) => void;
   /** 项目内收藏标记（全局库/回收站不传） */
   favorite?: boolean;
   showProjectCount?: boolean;
@@ -153,7 +153,7 @@ export function AssetCard({
         <div
           role="button"
           tabIndex={0}
-          onClick={onOpen}
+          onClick={(event) => onOpen(event)}
           onKeyDown={(event) => {
             if (event.target !== event.currentTarget) return;
             if (event.key === "Enter" || event.key === " ") {
@@ -168,7 +168,7 @@ export function AssetCard({
       );
     }
     return (
-      <button type="button" onClick={onOpen} className={rootClass}>
+      <button type="button" onClick={(event) => onOpen(event)} className={rootClass}>
         {content}
       </button>
     );
