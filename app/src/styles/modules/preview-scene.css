@@ -1101,6 +1101,36 @@
     gap: 3px;
   }
 
+  /*
+   * 开发调试：绿色描边标出实际可触发 hover 的命中矩形。
+   * 单图与收起堆在 3D 场景内，线宽按场景缩放反向补偿，保持约 1px 屏幕宽度；
+   * 展开平面卡片和单图 hover 前景层是屏幕空间浮层，直接使用 1px。
+   */
+  .hover-debug .scene-scale {
+    --hover-debug-line: calc(1px / var(--scene-scale));
+  }
+
+  .hover-debug .preview-asset:not(.preview-stack) .preview-art-flip {
+    outline: var(--hover-debug-line, 1px) solid #16a34a;
+    outline-offset: 0;
+  }
+
+  .hover-debug .preview-stack .stack-grid {
+    outline: var(--hover-debug-line, 1px) solid #16a34a;
+    outline-offset: 0;
+  }
+
+  .hover-debug .hover-preview .preview-asset-face > img,
+  .hover-debug .hover-preview .preview-asset-face > i {
+    outline: 1px solid #16a34a;
+    outline-offset: 0;
+  }
+
+  .hover-debug .stack-plane-card {
+    outline: 1px solid #16a34a;
+    outline-offset: 0;
+  }
+
   @media (max-width: 1180px) {
     .preview-layout {
       margin-left: var(--workspace-gutter, 24px);

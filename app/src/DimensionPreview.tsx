@@ -1,6 +1,6 @@
 "use client";
 
-import { Aperture, Box, Bug, Images, Layers, Maximize2, Minimize2, Minus, MousePointer2, Pencil, Pin, Plus, RotateCcw, X } from "lucide-react";
+import { Aperture, Box, Bug, Crosshair, Images, Layers, Maximize2, Minimize2, Minus, MousePointer2, Pencil, Pin, Plus, RotateCcw, X } from "lucide-react";
 import { CSSProperties, PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState, IconButton, RangeSlider, SyncStatusDot, TagLabel, cn } from "./ui";
 import { PreviewLikeButton } from "./PreviewLikeButton";
@@ -283,6 +283,8 @@ export function DimensionPreview({
   // 开发调试开关：绘制聚簇范围（生产构建中该分支被构建期剔除）
   const debugEnabled = import.meta.env.DEV;
   const [showClusterDebug, setShowClusterDebug] = useState(false);
+  // 开发调试开关：绿色描边标出实际的 hover 命中范围（单图 / 收起堆 / 展开平面卡片）
+  const [showHoverDebug, setShowHoverDebug] = useState(false);
   const [blurEnabled, setBlurEnabled] = useState(true);
   // 聚堆开关（R2）：关闭后所有素材按真实坐标单张显示；只存本机偏好，不写服务端。
   const [stackingEnabled, setStackingEnabled] = useState<boolean>(() => {
@@ -2201,22 +2203,35 @@ export function DimensionPreview({
               <Layers size={15} aria-hidden />
             </IconButton>
             {debugEnabled ? (
-              <IconButton
-                size="sm"
-                variant="solid"
-                active={showClusterDebug}
-                label="调试：显示聚簇范围"
-                title="调试：显示聚簇范围"
-                className="size-[31px]"
-                onClick={() => setShowClusterDebug((active) => !active)}
-              >
-                <Bug size={15} aria-hidden />
-              </IconButton>
+              <>
+                <IconButton
+                  size="sm"
+                  variant="solid"
+                  active={showClusterDebug}
+                  label="调试：显示聚簇范围"
+                  title="调试：显示聚簇范围"
+                  className="size-[31px]"
+                  onClick={() => setShowClusterDebug((active) => !active)}
+                >
+                  <Bug size={15} aria-hidden />
+                </IconButton>
+                <IconButton
+                  size="sm"
+                  variant="solid"
+                  active={showHoverDebug}
+                  label="调试：显示 hover 命中范围"
+                  title="调试：用绿色描边显示单图、收起堆与展开平面卡片的 hover 命中范围"
+                  className="size-[31px]"
+                  onClick={() => setShowHoverDebug((active) => !active)}
+                >
+                  <Crosshair size={15} aria-hidden />
+                </IconButton>
+              </>
             ) : null}
           </div>
         </div>
         {mode ? (
-          <div className={`dimension-scene mode-${mode} ${cameraMoving ? "camera-moving" : ""} ${viewPanning ? "view-panning" : ""} ${draggingAssetId ? "asset-dragging" : ""} ${hoveredAssetId ? "asset-hovered" : ""} ${planeCluster ? "stack-hovered" : ""} ${hoverFocusActive ? "hover-focus" : ""} ${modeTransitioning ? "mode-transitioning" : ""} ${octantTransitioning ? "octant-transitioning" : ""} ${isOctantIsolated ? "octant-isolated" : ""} ${spaceHeld ? "space-held" : ""}`}>
+          <div className={`dimension-scene mode-${mode} ${cameraMoving ? "camera-moving" : ""} ${viewPanning ? "view-panning" : ""} ${draggingAssetId ? "asset-dragging" : ""} ${hoveredAssetId ? "asset-hovered" : ""} ${planeCluster ? "stack-hovered" : ""} ${hoverFocusActive ? "hover-focus" : ""} ${modeTransitioning ? "mode-transitioning" : ""} ${octantTransitioning ? "octant-transitioning" : ""} ${isOctantIsolated ? "octant-isolated" : ""} ${spaceHeld ? "space-held" : ""} ${debugEnabled && showHoverDebug ? "hover-debug" : ""}`}>
             <div
               ref={sceneViewportRef}
               className="scene-viewport"
