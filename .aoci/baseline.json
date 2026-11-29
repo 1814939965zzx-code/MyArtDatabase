@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-10-31T14:22:15Z",
-  "updated_at": "2026-11-29T13:56:03Z",
+  "updated_at": "2026-11-29T14:55:20Z",
   "files": {
     ".figma/make/deploy": {
       "role": "index",
@@ -65,9 +65,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "c3cee99502ccefd5a02fe9fc76a4d0fc4f0dc9c39a34c5048ee15be4cecdc2bc",
-      "size": 55838,
-      "normalized_sha256": "c3cee99502ccefd5a02fe9fc76a4d0fc4f0dc9c39a34c5048ee15be4cecdc2bc"
+      "sha256": "d852998cd8ff09f714211fd519efd970570cde3368d8abdc9d8bee1588208fe8",
+      "size": 56829,
+      "normalized_sha256": "d852998cd8ff09f714211fd519efd970570cde3368d8abdc9d8bee1588208fe8"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -119,9 +119,9 @@
     },
     "app/server/db.js": {
       "role": "index",
-      "sha256": "0158ac1293e73ce9cef10a7f8f35893e4efdd63b072e96da8f9ecb8ea96e38ca",
-      "size": 21428,
-      "normalized_sha256": "86ccedf874471fe925d69a618d069b12c68871bc5f9825e4be781d0bc5784cbd"
+      "sha256": "d206140625cf46fabf6f4f827a03eb393483d28d1abf59946cdd947efd1402c2",
+      "size": 22288,
+      "normalized_sha256": "d2231232bdd6788df50bbdbfda6461d566993ccc995cb5fd7d332c3b818c122b"
     },
     "app/server/index.js": {
       "role": "index",
@@ -143,15 +143,15 @@
     },
     "app/server/routes.js": {
       "role": "index",
-      "sha256": "6335e99ef949572b1c32dc899abb7360b0a230ee47cf6edc80e126b808af4554",
-      "size": 85803,
-      "normalized_sha256": "6335e99ef949572b1c32dc899abb7360b0a230ee47cf6edc80e126b808af4554"
+      "sha256": "603fea2f942dc4c1627298fd23d3c184e680347b99df463fe84d28229a9621bf",
+      "size": 88718,
+      "normalized_sha256": "603fea2f942dc4c1627298fd23d3c184e680347b99df463fe84d28229a9621bf"
     },
     "app/server/storage.js": {
       "role": "index",
-      "sha256": "dc58c8eb7222d221192f6d78e0e21bce5fb733aa7e9fc5c5a7bd2e5802d23048",
-      "size": 5739,
-      "normalized_sha256": "ae93d92de8a1714008175af9d534d081f8b638570ca12f24264ec837c19be6ea"
+      "sha256": "3c0495457e6950481f54f5313635718a26f91e22aa820e8e318c3fd98833f18a",
+      "size": 6158,
+      "normalized_sha256": "b305e05f2ba4e0f09d8e57d0e391a17ae9d01d9af1f9755cd5ae46e774969dba"
     },
     "app/server/tags.js": {
       "role": "index",
@@ -161,9 +161,9 @@
     },
     "app/server/transcode.js": {
       "role": "index",
-      "sha256": "96408cb75cb9ce27348830ed573bf95c7307bffaefd7824a9f2c2523b48d80ca",
-      "size": 9577,
-      "normalized_sha256": "bf1724d5c60deb32e639f8b965d9cfcf6861aa2154233cd0dc56613fa5aeb48c"
+      "sha256": "3f45f013f0c5e1a7cda95430c6e000ce0918c8611e1fa460f95e531a37c80f88",
+      "size": 9697,
+      "normalized_sha256": "a0321c244f22c51bd023999088f72a42f8c2221305de5c34aabccae4cd2ca660"
     },
     "app/src/AccountSettingsModal.tsx": {
       "role": "index",
@@ -191,9 +191,9 @@
     },
     "app/src/AllAssetsView.tsx": {
       "role": "index",
-      "sha256": "fb426624a82038ef861a8fd40c23aa31bf07f033c6f397716d04fc175642f9ad",
-      "size": 22287,
-      "normalized_sha256": "fb426624a82038ef861a8fd40c23aa31bf07f033c6f397716d04fc175642f9ad"
+      "sha256": "af45445678284eb07496915266b4d15c341a0bc3070650db483a094a31f01235",
+      "size": 23528,
+      "normalized_sha256": "af45445678284eb07496915266b4d15c341a0bc3070650db483a094a31f01235"
     },
     "app/src/AnnouncementModal.tsx": {
       "role": "index",
@@ -215,9 +215,9 @@
     },
     "app/src/ArtDatabaseApp.tsx": {
       "role": "index",
-      "sha256": "8dacf66b318a2aa354667ebfefe7765ea3097cf02dfc05bc39c86f78748a2899",
-      "size": 95232,
-      "normalized_sha256": "8dacf66b318a2aa354667ebfefe7765ea3097cf02dfc05bc39c86f78748a2899"
+      "sha256": "cb0ee1e571a3246bf6c8e7be78fea0578245ab3e6300ef0ea8468d603ed7497c",
+      "size": 95284,
+      "normalized_sha256": "cb0ee1e571a3246bf6c8e7be78fea0578245ab3e6300ef0ea8468d603ed7497c"
     },
     "app/src/AssetImageReplacement.tsx": {
       "role": "index",
@@ -761,9 +761,9 @@
     },
     "app/test/api-smoke.mjs": {
       "role": "index",
-      "sha256": "a8fef06fbcd1f56ed1d912614d377ac5f4e961476551b782d737a5776d2d8037",
-      "size": 80229,
-      "normalized_sha256": "a8fef06fbcd1f56ed1d912614d377ac5f4e961476551b782d737a5776d2d8037"
+      "sha256": "00fce0ce6dbee898eb7684d680bb93b76d6cfc628612c9a6a691141239c2476b",
+      "size": 82254,
+      "normalized_sha256": "00fce0ce6dbee898eb7684d680bb93b76d6cfc628612c9a6a691141239c2476b"
     },
     "app/test/preview-grid.test.mjs": {
       "role": "index",
@@ -880,15 +880,15 @@
     },
     "requirements/CHANGELOG.md": {
       "role": "index",
-      "sha256": "3859fc57cb1dced7742613c9ba548858b34e842d8d93fc24949a7861a86770fd",
-      "size": 59891,
-      "normalized_sha256": "3859fc57cb1dced7742613c9ba548858b34e842d8d93fc24949a7861a86770fd"
+      "sha256": "18b0fcc9bafd2d59c15352ac1ae624cab52858c48f7da95e88ee1761a78b9f65",
+      "size": 60093,
+      "normalized_sha256": "18b0fcc9bafd2d59c15352ac1ae624cab52858c48f7da95e88ee1761a78b9f65"
     },
     "requirements/CURRENT.md": {
       "role": "index",
-      "sha256": "da2b9ffe3c4cede3fadb68c70220d41127954fb24a2e782bd64d56ec2707a766",
-      "size": 65213,
-      "normalized_sha256": "da2b9ffe3c4cede3fadb68c70220d41127954fb24a2e782bd64d56ec2707a766"
+      "sha256": "5bc2d203fe895ccf7e0a1d1a01694722ae7f69623b08078d7ab74af4f80aba67",
+      "size": 65774,
+      "normalized_sha256": "5bc2d203fe895ccf7e0a1d1a01694722ae7f69623b08078d7ab74af4f80aba67"
     },
     "requirements/EXTENSION.md": {
       "role": "index",
@@ -1039,6 +1039,12 @@
       "sha256": "50f6254cedb8775b4f19242d96b7cb5abc027d53987058e3c61910cddcf4cd22",
       "size": 80294,
       "normalized_sha256": "50f6254cedb8775b4f19242d96b7cb5abc027d53987058e3c61910cddcf4cd22"
+    },
+    "requirements/archive/2026-11-29_数据库导出导入_需求与方案.md": {
+      "role": "index",
+      "sha256": "ce942573ad56049049747aeb60b11dd5c862c99f075b06c28a2ee1f551a34920",
+      "size": 27863,
+      "normalized_sha256": "ce942573ad56049049747aeb60b11dd5c862c99f075b06c28a2ee1f551a34920"
     },
     "requirements/research/2026-08-18_AI识图打标签服务调研.md": {
       "role": "index",
