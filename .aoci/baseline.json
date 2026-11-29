@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-10-31T14:22:15Z",
-  "updated_at": "2026-11-29T15:08:08Z",
+  "updated_at": "2026-11-29T15:21:28Z",
   "files": {
     ".figma/make/deploy": {
       "role": "index",
@@ -65,9 +65,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "e9f06c6725d80499e27cbd65804d26328e48efa0252a6fc35ce238d8085e1148",
-      "size": 57356,
-      "normalized_sha256": "e9f06c6725d80499e27cbd65804d26328e48efa0252a6fc35ce238d8085e1148"
+      "sha256": "66b63976f63ab73196dfe446eab9e939b096a5b3f0c1de88f89c4fca56e8c484",
+      "size": 57325,
+      "normalized_sha256": "66b63976f63ab73196dfe446eab9e939b096a5b3f0c1de88f89c4fca56e8c484"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -886,15 +886,15 @@
     },
     "requirements/CHANGELOG.md": {
       "role": "index",
-      "sha256": "e8d2464b3466e6d9b600a222c9656c72d34faf4a77e63d26c7c1fc56fbc06e9d",
-      "size": 60282,
-      "normalized_sha256": "e8d2464b3466e6d9b600a222c9656c72d34faf4a77e63d26c7c1fc56fbc06e9d"
+      "sha256": "b207ca0473f1e59a61ed693ffc405424c34ee15562f55a9791edb1d685582100",
+      "size": 60706,
+      "normalized_sha256": "b207ca0473f1e59a61ed693ffc405424c34ee15562f55a9791edb1d685582100"
     },
     "requirements/CURRENT.md": {
       "role": "index",
-      "sha256": "d5940b2e615244633c072206f785b321c2f1ea392b50567a24c0a868110baa50",
-      "size": 66005,
-      "normalized_sha256": "d5940b2e615244633c072206f785b321c2f1ea392b50567a24c0a868110baa50"
+      "sha256": "3d9ac07edc1bb4f7692f08aabfbe74df08f46b25384feb4cc73c1a4cda837689",
+      "size": 66495,
+      "normalized_sha256": "3d9ac07edc1bb4f7692f08aabfbe74df08f46b25384feb4cc73c1a4cda837689"
     },
     "requirements/EXTENSION.md": {
       "role": "index",
@@ -1048,9 +1048,9 @@
     },
     "requirements/archive/2026-11-29_数据库导出导入_需求与方案.md": {
       "role": "index",
-      "sha256": "ce942573ad56049049747aeb60b11dd5c862c99f075b06c28a2ee1f551a34920",
-      "size": 27863,
-      "normalized_sha256": "ce942573ad56049049747aeb60b11dd5c862c99f075b06c28a2ee1f551a34920"
+      "sha256": "e6596b9e8297c09f12ef6b1ed4f48836cf8ad9deb0bacd146f2b8877a8f0d146",
+      "size": 56145,
+      "normalized_sha256": "e6596b9e8297c09f12ef6b1ed4f48836cf8ad9deb0bacd146f2b8877a8f0d146"
     },
     "requirements/research/2026-08-18_AI识图打标签服务调研.md": {
       "role": "index",

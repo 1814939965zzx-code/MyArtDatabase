@@ -94,8 +94,8 @@ options.js[AU4T]: F:设置页逻辑：校验并归一化服务器地址、保存
 instagram.css[IU5T]: F:取消Instagram图片透明覆盖层的inset以恢复原生右键命中 | R:code:extension/manifest.json,code:extension/content.js | A:div[role="button"]:has(img) > div div div:empty | S:只注入Instagram；选择器仅命中含图按钮下的空div，不能改为全站覆盖层规则
 
 ===C:/Apps/MyArtDatabase-main/requirements/===
-CHANGELOG.md[SG6M]: F:按日期倒序保存产品需求变更摘要与关联说明 | R:code:requirements/CURRENT.md,code:AGENTS.md | A:- | S:只增摘要，不写实现测试日志；当前规则以CURRENT为准，完整决策留archive
-CURRENT.md[SG9M]: F:团队素材库当前产品规则、核心模型、有效交互及待办的权威入口 | R:code:AGENTS.md,code:aoci.code.txt | A:- | S:素材全局共享、项目只引用，Page维度值及pin评分独立；Like五心只在hover菜单显示，高分优先、同分最近评分优先，展开期间冻结位置；游客只读；静止素材含单图/pin统一吸附格心，拖动自由松手吸附；hover按图片自然比例，堆只测封面，保持区到图片+按钮；详情滑杆修改也进入同一撤销栈；顶栏左侧Page切换、右侧预览工具栏，页签悬浮编辑并在弹窗内改名/删除；所有列表/网格多选支持Shift区间，跳过不可选项；项目素材页无标题，页签左、批量/标签/卡宽/添加素材右；三哈希分别用当前/转码前/转码后，管理员可校验且含回收站；校验单任务、禁替换、转码提交等待、条件写回；图片缩放默认100%，无自动挡位；拖动单图/堆内卡片显示目标格方形落点；堆卡从卡片中心抓起，超过3px隐藏源卡，松手吸附格心；复制项目仍待办
+CHANGELOG.md[SG6M]: F:按日期倒序保存产品需求变更摘要与关联说明 | R:code:requirements/CURRENT.md,code:AGENTS.md | A:- | S:只增摘要，不写实现测试日志；当前规则以CURRENT为准，完整决策留archive；备份导入已补安全规则和前后端分阶段实施计划，但功能待实现
+CURRENT.md[SG9M]: F:团队素材库当前产品规则、有效交互和待办的权威入口 | R:code:AGENTS.md,code:aoci.code.txt,code:requirements/archive/2026-11-29_数据库导出导入_需求与方案.md | A:- | S:素材全局共享，项目只引用；Page维度、pin及五心评分独立，高分及最近评分优先；游客只读；离线草稿本地优先；删除按可恢复与彻底删除区分。三哈希区分当前、原始和转码后；校验含回收站、单任务互斥、禁替换、等待转码提交并条件写回。备份导入尚未实现：排除账号、维护期禁修改、覆盖前强制备份、断电安全收尾及旧草稿失效；复制项目仍待办
 EXTENSION.md[SE6T]: F:浏览器采集扩展的需求确认书：产品定位、用户流程、面板字段、认证方式与采集边界 | R:code:extension/background.js,code:extension/content.js,code:app/server/auth.js,code:requirements/CURRENT.md | A:- | S:只写产品行为与边界；接口契约、清单权限、消息协议与表结构以 AOCI 为准
 
 ===C:/Apps/MyArtDatabase-main/requirements/archive/===
@@ -123,7 +123,7 @@ EXTENSION.md[SE6T]: F:浏览器采集扩展的需求确认书：产品定位、�
 2026-10-31_Tailwind设计系统完全改造_实施计划.md[SG5L]: F:Tailwind 设计系统完全改造的实施计划：完成标准、迁移步骤与验收口径 | R:code:requirements/research/2026-10-31_Tailwind设计系统引入准备.md,code:app/src/globals.css | A:- | S:实施计划而非产品需求，落地时需同步 CURRENT.md；完成标准 D1~D8 是验收依据；代码现状以 AOCI 为准
 2026-11-01_画板与维度预览同步改造_实施方案.md[SG5L]: F:自由画板与维度预览本地优先同步改造的实施计划：决策、分步与验收 | R:code:requirements/research/2026-11-01_画板同步机制与本地优先改造.md,code:app/src/sync/outbox.ts,code:app/src/sync/boardSync.ts | A:- | S:历史实施方案，代码现状以 AOCI 与源码为准；落地后需同步 CURRENT.md 与 CHANGELOG.md
 2026-11-07_维度预览AI自动标记维度_需求与方案.md[SA5L]: F:归档AI维度评分方案：逐图请求、维度说明、单图与批量任务及并发超时决策 | R:code:requirements/CURRENT.md | A:- | S:历史方案非当前产品规则；文中待实施和确认记录不能证明现行代码存在AI维度评分，须查CURRENT与源码
-2026-11-29_数据库导出导入_需求与方案.md[SG9L]: F:数据库按项目/全部导出导入方案：数据库快照、素材文件与清单打包，导入前完整校验、去重和项目覆盖选择 | R:code:app/server/db.js,code:app/server/storage.js,code:app/server/routes.js,code:app/server/preview-pages.js | A:- | S:计划待确认、未实现；导出包含素材原文件与缩略图；重复素材按内容哈希跳过但保留项目引用；导入先完整校验，失败零写入；仅管理员入口
+2026-11-29_数据库导出导入_需求与方案.md[SG9L]: F:规划项目或全部备份导入的格式、校验、覆盖规则、前后端职责和P0至P6实施验收 | R:code:requirements/CURRENT.md,code:app/server/db.js,code:app/server/routes.js,code:app/server/media-maintenance.js,code:app/src/api.ts,code:app/src/sync/outbox.ts | A:- | S:仍是未实施方案且有未决导入语义；先维护与代次保护，再导出、校验、覆盖。排除账号且保留目标账号；全站维护排空在途写入和转码，服务端包完成即解锁。覆盖前强制备份，先媒体后库，持久日志与事务内标记支持恢复及幂等。项目与全局代次约束旧草稿，网页和扩展同发；URL保留但请求契约升级。工作线程独立持有数据库连接；不得持锁等待需要该锁的转码结束
 
 ===C:/Apps/MyArtDatabase-main/requirements/research/===
 2026-08-18_AI识图打标签服务调研.md[SA6M]: F:外部视觉大模型打标服务的选型调研与成本质量对比 | R:code:requirements/CURRENT.md,code:app/server/ai.js | A:- | S:调研快照，结论已并入 CURRENT.md；代码现状与实现细节以 AOCI 为准
