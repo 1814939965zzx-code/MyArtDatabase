@@ -407,6 +407,32 @@ export function DimensionPreview({
     [sceneSize, minimumGridSpacing],
   );
   const gridTicks = useMemo(() => gridTicksFor(activeGridDivisions), [activeGridDivisions]);
+
+  /**
+   * 所有素材（包括单图和固定图片）统一按当前网格格心定位：
+   * 与聚堆使用同一个格子中心和同一套轴向映射，单图不再停在原始坐标的任意位置。
+   */
+  function snappedDisplayPoint(values: Record<string, number>) {
+    if (!selected.length) return { x: 500, y: 500, z: 0 };
+    const x = gridClusterCell(values[selected[0].id] ?? 500, activeGridDivisions).center;
+    const y = mode >= 2
+      ? 1000 - gridClusterCell(values[selected[1].id] ?? 500, activeGridDivisions).center
+      : 500;
+    const z = mode === 3
+      ? gridClusterCell(values[selected[2].id] ?? 500, activeGridDivisions).center - 500
+      : 0;
+    return { x, y, z };
+  }
+
+  /** 拖动时把选中维度吸附到当前格心（存为整数），让单图也按刻度逐格移动。 */
+  function snapSelectedValues(values: Record<string, number>) {
+    if (!selected.length) return { ...values };
+    const next = { ...values };
+    for (const dimension of selected) {
+      next[dimension.id] = clampValue(gridClusterCell(values[dimension.id] ?? 500, activeGridDivisions).center);
+    }
+    return next;
+  }
   const sceneRotateX = ((rotateX + 180) % 360 + 360) % 360 - 180;
   const sceneRotateZ = ((rotateZ + 180) % 360 + 360) % 360 - 180;
   // 轴端点与角落组合的 tag 始终朝向摄像机：反向抵消场景旋转
@@ -1161,9 +1187,10 @@ export function DimensionPreview({
   }
 
   /** 记录一次拖动前实际变化的维度值；Ctrl/Cmd+Z 时按修改前数值写回。 */
-  function pushDimensionUndo(assetId: string, startValues: Record<string, number>) {
+  function pushDimensionUndo(assetId: string, startValues: Record<string, number>, dimensionIds?: string[]) {
     const before: Record<string, number> = {};
     for (const dimension of selected) {
+      if (dimensionIds && !dimensionIds.includes(dimension.id)) continue;
       const start = startValues[dimension.id] ?? 500;
       const current = dragValues.current[dimension.id] ?? 500;
       if (start !== current) before[dimension.id] = start;
@@ -2202,11 +2229,11 @@ export function DimensionPreview({
     const currentValues = { ...asset.dimensionValues, ...overrides[asset.id] };
     const plane = scenePlaneRef.current;
     if (!plane || !selected.length) return;
-    const startLocalX = ((currentValues[selected[0].id] ?? 500) / 1000 - .5) * plane.offsetWidth;
-    const startLocalY = mode >= 2
-      ? (.5 - (currentValues[selected[1].id] ?? 500) / 1000) * plane.offsetHeight
-      : 0;
-    const startLocalZ = mode === 3 ? ((currentValues[selected[2].id] ?? 500) - 500) * plane.offsetWidth / 1000 : 0;
+    // 拖动起点用当前格心，保证从吸附后的位置抓起时不跳变
+    const startPoint = snappedDisplayPoint(currentValues);
+    const startLocalX = (startPoint.x / 1000 - .5) * plane.offsetWidth;
+    const startLocalY = (startPoint.y / 1000 - .5) * plane.offsetHeight;
+    const startLocalZ = startPoint.z * plane.offsetWidth / 1000;
     const pointerOnPlane = unprojectPointerToPlane(event.clientX, event.clientY, startLocalZ);
     assetDrag.current = {
       pointerId: event.pointerId,
@@ -2247,9 +2274,11 @@ export function DimensionPreview({
         next[selected[1].id] = clampValue((.5 - localY / plane.offsetHeight) * 1000);
       }
     }
-    dragValues.current = next;
-    setOverrides((current) => ({ ...current, [active.assetId]: next }));
-    setDropTargetClusterKey(computeDropTarget(next));
+    // 单图也按当前刻度逐格移动：拖动过程中把坐标吸附到格心
+    const snappedNext = snapSelectedValues(next);
+    dragValues.current = snappedNext;
+    setOverrides((current) => ({ ...current, [active.assetId]: snappedNext }));
+    setDropTargetClusterKey(computeDropTarget(snappedNext));
   }
 
   async function endAssetMove(event: PointerEvent<HTMLElement>) {
@@ -2269,13 +2298,14 @@ export function DimensionPreview({
       onSelectAsset(active.assetId, previewNavigationFor(active.assetId));
       return;
     }
+    const startSnapped = snapSelectedValues(active.startValues);
     const changedValues = Object.fromEntries(
       selected
         .map((dimension) => [dimension.id, dragValues.current[dimension.id] ?? 500] as const)
-        .filter(([id, value]) => value !== (active.startValues[id] ?? 500)),
+        .filter(([id, value]) => value !== (startSnapped[id] ?? 500)),
     );
     if (Object.keys(changedValues).length) {
-      pushDimensionUndo(active.assetId, active.startValues);
+      pushDimensionUndo(active.assetId, active.startValues, Object.keys(changedValues));
       // 乐观值已在父组件的 previewPage 里：入队后立即清掉临时覆盖，不再等网络回来。
       void onUpdateAssetDimensions(active.assetId, changedValues);
     }
@@ -2664,9 +2694,11 @@ export function DimensionPreview({
                   const values = { ...asset.dimensionValues, ...overrides[asset.id] };
                   const isHoverSource = hoverPreview?.asset.id === asset.id;
                   const octantHidden = !assetBelongsToIsolatedOctant(values);
-                  const x = values[selected[0].id] ?? 500;
-                  const y = mode >= 2 ? 1000 - (values[selected[1].id] ?? 500) : 500;
-                  const z = mode === 3 ? (values[selected[2].id] ?? 500) - 500 : 0;
+                  // 单图与堆共用格心：即使不是堆，也定位到所在格子的中心
+                  const snapped = snappedDisplayPoint(values);
+                  const x = snapped.x;
+                  const y = snapped.y;
+                  const z = snapped.z;
                   const planeSize = scenePlaneRef.current?.offsetWidth ?? 0;
                   const pitch = (mode === 3 ? rotateX : 0) * Math.PI / 180;
                   const yaw = (mode === 3 ? rotateZ : 0) * Math.PI / 180;
