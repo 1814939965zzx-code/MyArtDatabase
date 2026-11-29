@@ -1,81 +1,73 @@
 /** 图片缩放系数的取值范围。 */
 export const PREVIEW_SCALE_MIN = 0.5;
 export const PREVIEW_SCALE_MAX = 2;
-/** 自动挡位的上限（手动仍可到 200%）。 */
-export const PREVIEW_SCALE_AUTO_MAX = 1.5;
+/** 未设置过时统一使用 100%，不再按视口自动分档。 */
+export const PREVIEW_SCALE_DEFAULT = 1;
 
-export type PreviewScalePreference = { mode: "auto" | "manual"; value: number };
+const SCALE_STORAGE_KEY = "artdatabase:preview-scale:v3";
+const LEGACY_V2_SCALE_KEY = "artdatabase:preview-scale:v2";
+const LEGACY_V1_SCALE_KEY = "artdatabase:preview-asset-scale:v1";
 
-const SCALE_STORAGE_KEY = "artdatabase:preview-scale:v2";
-const LEGACY_SCALE_KEY = "artdatabase:preview-asset-scale:v1";
-
-function clampScale(value: number) {
+export function clampPreviewScale(value: number) {
   return Math.min(PREVIEW_SCALE_MAX, Math.max(PREVIEW_SCALE_MIN, value));
 }
 
-/**
- * 自动挡位：按浏览器窗口的 CSS 像素选择图片基准尺寸。
- * 1366×768 一类小屏落到 70%，1600×900 一类落到 100%，1920×1080 及以上到 150%。
- * 用窗口尺寸而不是预览场景尺寸：专注模式、侧栏收起不应改变图片大小。
- */
-export function autoAssetScaleForViewport(width: number, height: number): number {
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return 1;
-  if (width < 1440 || height < 800) return clampScale(0.7);
-  if (width < 1920 || height < 900) return clampScale(1);
-  return PREVIEW_SCALE_AUTO_MAX;
+function validScale(value: number): number | null {
+  return Number.isFinite(value) && value >= PREVIEW_SCALE_MIN && value <= PREVIEW_SCALE_MAX ? value : null;
 }
 
-function parseStoredPreference(raw: string | null): PreviewScalePreference | null {
+/** v3 只存纯数值；旧 v2 是 {mode,value}，旧 v1 是裸数值。 */
+function parseCurrentScale(raw: string | null): number | null {
+  if (!raw) return null;
+  const text = raw.trim();
+  if (!text || text.startsWith("{")) return null;
+  return validScale(Number(text));
+}
+
+function parseV2Scale(raw: string | null): number | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     const mode = (parsed as { mode?: unknown }).mode;
-    if (mode !== "auto" && mode !== "manual") return null;
-    if (mode === "auto") return { mode: "auto", value: 1 };
+    if (mode === "auto") return PREVIEW_SCALE_DEFAULT;
+    if (mode !== "manual") return null;
     const rawValue = (parsed as { value?: unknown }).value;
-    const value = typeof rawValue === "number" ? rawValue : Number(rawValue);
-    if (!Number.isFinite(value) || value < PREVIEW_SCALE_MIN || value > PREVIEW_SCALE_MAX) return null;
-    return { mode: "manual", value };
+    return validScale(typeof rawValue === "number" ? rawValue : Number(rawValue));
   } catch {
     return null;
   }
 }
 
-/**
- * 解析偏好：v2 优先；没有 v2 时迁移 v1。
- * 旧版本在挂载时会把默认 100% 写进 v1，所以 v1 为 1 或缺失都视为“没有手动设置过”，走自动；
- * v1 为其他合法值才视为手动。v2 是显式偏好，manual 的 1 也会保持手动。
- */
-export function parsePreviewScalePreference(stored: string | null, legacy: string | null): PreviewScalePreference {
-  const current = parseStoredPreference(stored);
-  if (current) return current;
-  if (legacy !== null) {
-    const value = Number(legacy);
-    if (Number.isFinite(value) && value >= PREVIEW_SCALE_MIN && value <= PREVIEW_SCALE_MAX && Math.abs(value - 1) > 1e-9) {
-      return { mode: "manual", value };
-    }
-  }
-  return { mode: "auto", value: 1 };
+function parseV1Scale(raw: string | null): number | null {
+  if (raw === null) return null;
+  const value = Number(raw);
+  return validScale(value);
 }
 
-export function readPreviewScalePreference(): PreviewScalePreference {
+/**
+ * 解析图片缩放系数：v3 优先；旧 v2 的 manual 值保留，auto 统一回落到 100%；
+ * 再旧 v1 的合法手动值保留。任何缺失/损坏都回到默认 100%。
+ */
+export function parsePreviewScale(stored: string | null, legacyV2: string | null, legacyV1: string | null): number {
+  return parseCurrentScale(stored) ?? parseV2Scale(legacyV2) ?? parseV1Scale(legacyV1) ?? PREVIEW_SCALE_DEFAULT;
+}
+
+export function readPreviewScale(): number {
   try {
-    return parsePreviewScalePreference(
+    return parsePreviewScale(
       window.localStorage.getItem(SCALE_STORAGE_KEY),
-      window.localStorage.getItem(LEGACY_SCALE_KEY),
+      window.localStorage.getItem(LEGACY_V2_SCALE_KEY),
+      window.localStorage.getItem(LEGACY_V1_SCALE_KEY),
     );
   } catch {
-    return { mode: "auto", value: 1 };
+    return PREVIEW_SCALE_DEFAULT;
   }
 }
 
-export function writePreviewScalePreference(preference: PreviewScalePreference) {
+export function writePreviewScale(value: number) {
   try {
-    window.localStorage.setItem(SCALE_STORAGE_KEY, JSON.stringify({
-      mode: preference.mode,
-      value: preference.mode === "manual" ? clampScale(preference.value) : 1,
-    }));
+    window.localStorage.setItem(SCALE_STORAGE_KEY, String(clampPreviewScale(value)));
   } catch {
     // 本地偏好可选，写入失败不影响当前会话。
   }

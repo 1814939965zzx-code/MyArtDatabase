@@ -7,7 +7,7 @@ import { PreviewLikeButton } from "./PreviewLikeButton";
 import { useViewportGestures } from "./useViewportGestures";
 import { displayDimensionValue } from "./dimensionScale";
 import { gridClusterCell, gridClusterKey, gridDivisionsForView, gridMinimumSpacing, gridTicksFor, orderLikedFirst, orderByViewDepth, orderStackGrid, orderStackMembers, PREVIEW_ASSET_WIDTH, previewAssetAspectRatio as aspectRatioFor, stackPreviewMembers, stackOverhang, zoomPanAtPointer } from "./previewGrid";
-import { autoAssetScaleForViewport, readPreviewScalePreference, writePreviewScalePreference, type PreviewScalePreference } from "./previewScale";
+import { readPreviewScale, writePreviewScale } from "./previewScale";
 
 type Dimension = { id: string; leftLabel: string; rightLabel: string };
 type Asset = { id: string; name: string; thumbnailUrl: string | null; dimensionValues: Record<string, number>; width?: number; height?: number; pinned?: boolean; liked?: boolean; likeRating?: number; likeOrder?: number };
@@ -311,14 +311,10 @@ export function DimensionPreview({
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [overrides, setOverrides] = useState<Record<string, Record<string, number>>>({});
   const [sceneSize, setSceneSize] = useState(0);
-  // 图片缩放系数：作用于预览场景内所有图片（单张/堆/展开平面卡片），100% 为默认 90px。
+  // 图片缩放系数：作用于预览场景内所有图片（单张/堆/展开平面卡片），默认 100% = 90px。
   // 图片按场景坐标固定比例渲染（90px × 系数），会随视图缩放同比放大/缩小，不再固定屏幕尺寸。
-  // 自动挡位按浏览器窗口尺寸选 70%/100%/150%，手动值按设备记住；具体解析见 previewScale.ts。
-  const [scalePreference, setScalePreference] = useState<PreviewScalePreference>(() => readPreviewScalePreference());
-  const [scaleViewport, setScaleViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
-  const assetScale = scalePreference.mode === "auto"
-    ? autoAssetScaleForViewport(scaleViewport.width, scaleViewport.height)
-    : scalePreference.value;
+  // 只记住手动值，不再按浏览器窗口自动分档；具体解析见 previewScale.ts。
+  const [assetScale, setAssetScale] = useState(() => readPreviewScale());
   // 开发调试开关：绘制聚簇范围（生产构建中该分支被构建期剔除）
   const debugEnabled = import.meta.env.DEV;
   const [showClusterDebug, setShowClusterDebug] = useState(false);
@@ -767,25 +763,8 @@ export function DimensionPreview({
   }, [focusMode]);
 
   useEffect(() => {
-    writePreviewScalePreference(scalePreference);
-  }, [scalePreference]);
-
-  // 自动挡位只跟随浏览器窗口尺寸；防抖 150ms，拖拽窗口时不会连续跳档。
-  useEffect(() => {
-    let timer: number | null = null;
-    const onResize = () => {
-      if (timer !== null) window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        timer = null;
-        setScaleViewport({ width: window.innerWidth, height: window.innerHeight });
-      }, 150);
-    };
-    window.addEventListener("resize", onResize);
-    return () => {
-      window.removeEventListener("resize", onResize);
-      if (timer !== null) window.clearTimeout(timer);
-    };
-  }, []);
+    writePreviewScale(assetScale);
+  }, [assetScale]);
 
   useEffect(() => {
     try { window.localStorage.setItem("artdatabase:preview-stacking:v1", stackingEnabled ? "1" : "0"); } catch { /* 本地偏好可选 */ }
@@ -2450,29 +2429,14 @@ export function DimensionPreview({
                 <Plus size={14} aria-hidden />
               </IconButton>
             </div>
-            <div className="flex h-[29px] items-center gap-1.5 rounded-md border border-line bg-white px-2 text-muted" role="group" aria-label="图片缩放系数与自动挡位" title="图片缩放系数：图片按场景坐标固定比例（100% = 90px），随视图缩放同比放大/缩小；自动挡位按窗口大小选择 70%/100%/150%">
-              <button
-                type="button"
-                aria-pressed={scalePreference.mode === "auto"}
-                aria-label="自动挡位"
-                title="自动按窗口大小选择图片基准尺寸；拖动滑块会退出自动"
-                className={cn("flex-none rounded px-1 py-0.5 text-2xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage", scalePreference.mode === "auto" ? "bg-sage-wash font-medium text-sage" : "text-muted hover:text-ink")}
-                onClick={() => {
-                  clearFan();
-                  setScalePreference((current) => current.mode === "auto"
-                    ? { mode: "manual", value: assetScale }
-                    : { mode: "auto", value: assetScale });
-                }}
-              >
-                自动
-              </button>
+            <div className="flex h-[29px] items-center gap-1.5 rounded-md border border-line bg-white px-2 text-muted" role="group" aria-label="图片缩放系数" title="图片缩放系数：50%～200%，默认 100%（90px）；图片随视图缩放同比放大/缩小，手动值按设备记住">
               <Images size={13} aria-hidden />
               <RangeSlider
                 min={50}
                 max={200}
                 step={5}
                 value={Math.round(assetScale * 100)}
-                onValueChange={(value) => { clearFan(); setScalePreference({ mode: "manual", value: value / 100 }); }}
+                onValueChange={(value) => { clearFan(); setAssetScale(value / 100); }}
                 aria-label="图片缩放系数"
                 className="h-1 w-[76px]"
               />
