@@ -93,6 +93,8 @@ type HoverPreview = {
   height: number;
   closing?: boolean;
 };
+// 开发调试：hover 保持范围的屏幕矩形（相对 scene-viewport）
+type DebugRangeRect = { left: number; top: number; width: number; height: number };
 // 缩放导致聚堆重组时的 FLIP 快照：按素材记录当前屏幕位置与可见表示
 type FlipLayoutEntry = {
   left: number;
@@ -283,8 +285,9 @@ export function DimensionPreview({
   // 开发调试开关：绘制聚簇范围（生产构建中该分支被构建期剔除）
   const debugEnabled = import.meta.env.DEV;
   const [showClusterDebug, setShowClusterDebug] = useState(false);
-  // 开发调试开关：绿色描边标出实际的 hover 命中范围（单图 / 收起堆 / 展开平面卡片）
+  // 开发调试开关：绿色描边标出实际的 hover 保持范围（移出即退出 hover）
   const [showHoverDebug, setShowHoverDebug] = useState(false);
+  const [hoverDebugRects, setHoverDebugRects] = useState<{ single: DebugRangeRect | null }>({ single: null });
   const [blurEnabled, setBlurEnabled] = useState(true);
   // 聚堆开关（R2）：关闭后所有素材按真实坐标单张显示；只存本机偏好，不写服务端。
   const [stackingEnabled, setStackingEnabled] = useState<boolean>(() => {
@@ -872,6 +875,30 @@ export function DimensionPreview({
     window.addEventListener("resize", clearOnResize);
     return () => window.removeEventListener("resize", clearOnResize);
   }, []);
+
+  /*
+   * 开发调试：计算单图 hover 保持范围的实际边界，供绿色指示线渲染。
+   * 单图：放大图 + 右侧操作条 + 32px 容错区（与 pointInHoverRetention 完全一致）。
+   * 堆与堆内单图：代码只在离开整个悬浮平面时才收起，因此由 CSS 直接描边平面矩形。
+   */
+  useLayoutEffect(() => {
+    if (!debugEnabled || !showHoverDebug) {
+      setHoverDebugRects((current) => (current.single ? { single: null } : current));
+      return;
+    }
+    const viewport = sceneViewportRef.current?.getBoundingClientRect();
+    if (!viewport) return;
+    const geometry = hoverGeometry();
+    let single: DebugRangeRect | null = null;
+    if (geometry) {
+      const left = Math.min(geometry.left, geometry.actions?.left ?? geometry.left) - HOVER_RETENTION_PAD;
+      const right = Math.max(geometry.right, geometry.actions?.right ?? geometry.right) + HOVER_RETENTION_PAD;
+      const top = Math.min(geometry.top, geometry.actions?.top ?? geometry.top) - HOVER_RETENTION_PAD;
+      const bottom = Math.max(geometry.bottom, geometry.actions?.bottom ?? geometry.bottom) + HOVER_RETENTION_PAD;
+      single = { left, top, width: right - left, height: bottom - top };
+    }
+    setHoverDebugRects({ single });
+  }, [debugEnabled, showHoverDebug, hoverPreview, readOnly]);
 
   // 缩放视图或图片缩放系数变化导致聚堆重组时，用 200ms FLIP 让素材滑入/滑出堆；
   // 旋转、平移、拖动改维度不会触发。n 现在是当前视图的直接计算结果，不再需要预测下一帧的格数。
@@ -2219,8 +2246,8 @@ export function DimensionPreview({
                   size="sm"
                   variant="solid"
                   active={showHoverDebug}
-                  label="调试：显示 hover 命中范围"
-                  title="调试：用绿色描边显示单图、收起堆与展开平面卡片的 hover 命中范围"
+                  label="调试：显示 hover 保持范围"
+                  title="调试：绿色描边标出 hover 保持范围（移出即退出）。单图 = 放大图 + 操作条 + 32px 容错区；堆与堆内单图 = 展开平面（悬停到平面内单图时改为虚线）"
                   className="size-[31px]"
                   onClick={() => setShowHoverDebug((active) => !active)}
                 >
@@ -2513,6 +2540,10 @@ export function DimensionPreview({
                 </div>
               </div>
               <div ref={flipGhostLayerRef} className="flip-ghost-layer" aria-hidden="true" />
+              {debugEnabled && showHoverDebug && hoverDebugRects.single ? (
+                // 单图保持 hover 的实际边界：放大图 + 操作条 + 32px 容错区
+                <div className="hover-debug-range" style={hoverDebugRects.single} aria-hidden="true" />
+              ) : null}
               {hoverPreview ? (
                 // 单张 hover 的前景层：脱离 3D 深度排序，永远显示在最前；遮挡物保持原位
                 <div
@@ -2611,7 +2642,7 @@ export function DimensionPreview({
                 }
                 return (
                   <div
-                    className={`stack-plane mode-${mode} ${isClosing ? "closing" : ""}`}
+                    className={`stack-plane mode-${mode} ${isClosing ? "closing" : ""} ${hoveredPlaneCardId ? "has-hovered-card" : ""}`}
                     style={{ left, top, width: planeWidthWithPin, height: planeHeight, paddingRight: 28 + PLANE_PIN_OVERHANG }}
                     onPointerDown={(event) => {
                       // 中键 / 空格+左键：平移优先，冒泡给场景开始平移；其余事件继续由平面独占
