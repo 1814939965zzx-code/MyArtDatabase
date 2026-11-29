@@ -41,6 +41,7 @@ import { DeletionToast } from "./DeletionToast";
 import { DimensionControlsEditor, type DimensionControlsEditorHandle } from "./DimensionControlsEditor";
 import { DimensionEditorModal } from "./DimensionEditorModal";
 import { DimensionPages, type PageDimension, type PreviewPage } from "./DimensionPages";
+import type { DimensionUndoBridge } from "./DimensionPreview";
 import { mergePreviewPage, useDimensionSync } from "./sync/dimensionSync";
 import { HomeView } from "./HomeView";
 import { TagFilterBar } from "./TagFilterBar";
@@ -281,6 +282,9 @@ export function ArtDatabaseApp({ user, onLogout }: { user: SessionUser; onLogout
   const fileInputRef = useRef<HTMLInputElement>(null);
   const metadataEditorRef = useRef<AssetMetadataEditorHandle>(null);
   const dimensionEditorRef = useRef<DimensionControlsEditorHandle>(null);
+  // 详情页维度滑杆与预览拖动共用同一个撤销栈：滑杆保存时把修改前的值登记到预览
+  const previewUndoBridgeRef = useRef<DimensionUndoBridge | null>(null);
+  const detailDimensionUndoDraft = useRef<{ assetId: string; dimensionId: string; before: number } | null>(null);
   // 正在等待撤销窗口结束的删除任务：token → timer，用于取消或组件卸载时清理
   const deletionTimers = useRef(new Map<string, number>());
   // 已本地移除、但服务端删除还没提交的维度（pageId → dimensionIds）：刷新合并时先剥掉
@@ -667,6 +671,11 @@ export function ArtDatabaseApp({ user, onLogout }: { user: SessionUser; onLogout
   const selectedAsset = selectedProjectAsset ? { ...selectedProjectAsset, dimensionValues: selectedPageAsset?.dimensionValues ?? {} } : null;
   const detailImage = useProgressiveImage(selectedAsset?.thumbnailUrl ?? null, selectedAsset?.originalUrl ?? null);
 
+  // 切换/关闭详情时丢弃未结算的滑杆草稿，避免下一次打开把旧值当成 before
+  useEffect(() => {
+    detailDimensionUndoDraft.current = null;
+  }, [selectedAssetId, currentPreviewPage?.id]);
+
   async function createProject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -952,6 +961,12 @@ export function ArtDatabaseApp({ user, onLogout }: { user: SessionUser; onLogout
   }
 
   function setLocalDimensionValue(assetId: string, dimensionId: string, value: number) {
+    const previous = currentPreviewPage?.assets.find((asset) => asset.assetId === assetId)?.dimensionValues[dimensionId] ?? 500;
+    if (!detailDimensionUndoDraft.current
+      || detailDimensionUndoDraft.current.assetId !== assetId
+      || detailDimensionUndoDraft.current.dimensionId !== dimensionId) {
+      detailDimensionUndoDraft.current = { assetId, dimensionId, before: previous };
+    }
     setPreviewPage((current) => current?.id === currentPreviewPage?.id && current ? {
       ...current,
       assets: current.assets.map((asset) => asset.assetId === assetId ? {
@@ -963,6 +978,11 @@ export function ArtDatabaseApp({ user, onLogout }: { user: SessionUser; onLogout
 
   async function saveDimensionValue(assetId: string, dimensionId: string, value: number) {
     if (!workspace || !currentPreviewPage) return;
+    const draft = detailDimensionUndoDraft.current;
+    if (draft && draft.assetId === assetId && draft.dimensionId === dimensionId) {
+      if (draft.before !== value) previewUndoBridgeRef.current?.push(assetId, { [dimensionId]: draft.before });
+      detailDimensionUndoDraft.current = null;
+    }
     // 本地已经通过 onChangeValue 更新过了：这里只入队，由同步器合并提交、失败重试。
     dimSync.setValue(assetId, dimensionId, value);
   }
@@ -1683,7 +1703,7 @@ export function ArtDatabaseApp({ user, onLogout }: { user: SessionUser; onLogout
                   </Button>
                 )}
               />
-            )}</> : surface === "preview" ? <DimensionPages key={workspace.project.id} projectId={workspace.project.id} assets={workspace.assets} page={currentPreviewPage} onPageChange={setPreviewPage} onReceivePage={receivePreviewPage} revision={previewRevision} syncStatus={dimSync.status} onRetrySync={dimSync.retry} onMessage={setMessage} onSelectAsset={openPreviewAsset} onUpdateAssetDimensions={savePreviewDimensionValues} onAddDimension={() => setDimensionOpen(true)} onEditDimension={(dimension) => setEditingDimensionId(dimension.id)} readOnly={readOnly} /> : <BoardView key={workspace.project.id} projectId={workspace.project.id} assets={workspace.assets} onMessage={setMessage} onSelectAsset={(assetId) => { setDetailNav(null); setSelectedAssetId(assetId); }} readOnly={readOnly} />}
+            )}</> : surface === "preview" ? <DimensionPages key={workspace.project.id} projectId={workspace.project.id} assets={workspace.assets} page={currentPreviewPage} onPageChange={setPreviewPage} onReceivePage={receivePreviewPage} revision={previewRevision} syncStatus={dimSync.status} onRetrySync={dimSync.retry} onMessage={setMessage} onSelectAsset={openPreviewAsset} onUpdateAssetDimensions={savePreviewDimensionValues} onAddDimension={() => setDimensionOpen(true)} onEditDimension={(dimension) => setEditingDimensionId(dimension.id)} readOnly={readOnly} undoBridgeRef={previewUndoBridgeRef} /> : <BoardView key={workspace.project.id} projectId={workspace.project.id} assets={workspace.assets} onMessage={setMessage} onSelectAsset={(assetId) => { setDetailNav(null); setSelectedAssetId(assetId); }} readOnly={readOnly} />}
           </>
         ) : (
           <EmptyState

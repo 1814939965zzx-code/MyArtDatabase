@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Box, Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { apiFetch } from "./api";
 import { DeletionToast } from "./DeletionToast";
-import { DimensionPreview } from "./DimensionPreview";
+import { DimensionPreview, type DimensionUndoBridge } from "./DimensionPreview";
 import { TagFilterBar } from "./TagFilterBar";
 import { Button, EmptyState, Field, IconButton, Input, Modal, SearchInput, Spinner, Tabs, cn } from "./ui";
 
@@ -16,7 +16,7 @@ export type PreviewPage = {
 type Asset = { id: string; name: string; fileName: string; tags: string[]; thumbnailUrl: string | null; width: number; height: number };
 type Summary = { id: string; name: string; assetCount: number };
 
-export function DimensionPages({ projectId, assets, page, onPageChange, onReceivePage, revision, syncStatus, onRetrySync, onSelectAsset, onUpdateAssetDimensions, onAddDimension, onEditDimension, onMessage, readOnly = false }: {
+export function DimensionPages({ projectId, assets, page, onPageChange, onReceivePage, revision, syncStatus, onRetrySync, onSelectAsset, onUpdateAssetDimensions, onAddDimension, onEditDimension, onMessage, readOnly = false, undoBridgeRef }: {
   projectId: string; assets: Asset[]; page: PreviewPage | null; onPageChange: (page: PreviewPage | null) => void; revision: number;
   onReceivePage: (page: PreviewPage) => void;
   syncStatus: "synced" | "saving" | "offline";
@@ -26,6 +26,8 @@ export function DimensionPages({ projectId, assets, page, onPageChange, onReceiv
   onAddDimension: () => void; onEditDimension: (dimension: PageDimension) => void; onMessage: (message: string) => void;
   /** 游客只读：隐藏 Page/素材/维度的增删改，坐标轴切换仅保留本地视图状态。 */
   readOnly?: boolean;
+  /** 详情页维度滑杆的撤销登记桥，与预览拖动共用撤销栈。 */
+  undoBridgeRef?: { current: DimensionUndoBridge | null };
 }) {
   const [pages, setPages] = useState<Summary[]>([]);
   const [pageId, setPageId] = useState(() => {
@@ -413,6 +415,7 @@ export function DimensionPages({ projectId, assets, page, onPageChange, onReceiv
             onMessage={onMessage}
             onEditDimension={(dimension) => { const found = current.dimensions.find((d) => d.id === dimension.id); if (found) onEditDimension(found); }}
             readOnly={readOnly}
+            undoBridgeRef={undoBridgeRef}
           />
         </>
       ) : (

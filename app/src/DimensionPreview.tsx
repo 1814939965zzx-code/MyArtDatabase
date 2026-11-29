@@ -96,6 +96,11 @@ type HoverPreview = {
 // 开发调试：hover 保持范围的屏幕矩形（相对 scene-viewport）
 type DebugRangeRect = { left: number; top: number; width: number; height: number };
 
+/** 详情页维度滑杆把“修改前的值”登记到预览的统一撤销栈。 */
+export type DimensionUndoBridge = {
+  push: (assetId: string, before: Record<string, number>) => void;
+};
+
 /**
  * object-fit: contain 图片的可见内容矩形：按图片自然比例在容器内居中。
  * 优先用图片自然尺寸，其次用素材元数据宽高；拿不到比例时退回容器矩形。
@@ -257,6 +262,7 @@ export function DimensionPreview({
   syncStatus = "synced",
   onRetrySync,
   readOnly = false,
+  undoBridgeRef,
 }: {
   dimensions: Dimension[];
   assets: Asset[];
@@ -273,6 +279,8 @@ export function DimensionPreview({
   onRetrySync?: () => void;
   /** 游客只读：可切换维度轴、缩放/平移与打开详情，但不能拖动改坐标或增删维度。 */
   readOnly?: boolean;
+  /** 详情页维度滑杆的撤销登记桥；由父层持有，确保与拖动的撤销历史共用同一个栈。 */
+  undoBridgeRef?: { current: DimensionUndoBridge | null };
 }) {
   const [zoom, setZoom] = useState(1);
   const gestureZoomRef = useRef(zoom);
@@ -830,10 +838,23 @@ export function DimensionPreview({
     };
   }, [mode]);
 
+  useEffect(() => {
+    if (!undoBridgeRef) return;
+    undoBridgeRef.current = { push: (assetId, before) => pushUndoEntry(assetId, before) };
+    return () => {
+      undoBridgeRef.current = null;
+    };
+  }, [undoBridgeRef]);
+
   // Ctrl/Cmd+Z 撤销维度值修改；Esc 退出专注模式（顶部有抽屉/弹窗时让浮层优先处理）
   useEffect(() => {
-    const isEditableTarget = (target: EventTarget | null) => target instanceof HTMLElement
-      && (target.matches("input, textarea, select") || target.isContentEditable);
+    const isEditableTarget = (target: EventTarget | null) => {
+      const isDetailRange = target instanceof HTMLInputElement
+        && target.type === "range"
+        && Boolean(target.closest(".drawer-panel"));
+      return target instanceof HTMLElement
+        && ((target.matches("input, textarea, select") && !isDetailRange) || target.isContentEditable);
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || (event.target instanceof HTMLElement && Boolean(event.target.closest(".preview-like-control")))) return;
       // Esc：即使焦点在工具栏滑杆等控件上也退出专注模式；文本编辑与浮层打开时除外
@@ -1198,6 +1219,12 @@ export function DimensionPreview({
   }
 
   /** 记录一次拖动前实际变化的维度值；Ctrl/Cmd+Z 时按修改前数值写回。 */
+  function pushUndoEntry(assetId: string, before: Record<string, number>) {
+    if (!Object.keys(before).length) return;
+    undoStack.current.push({ assetId, before });
+    if (undoStack.current.length > 50) undoStack.current.shift();
+  }
+
   function pushDimensionUndo(assetId: string, startValues: Record<string, number>, dimensionIds?: string[]) {
     const before: Record<string, number> = {};
     for (const dimension of selected) {
@@ -1206,9 +1233,7 @@ export function DimensionPreview({
       const current = dragValues.current[dimension.id] ?? 500;
       if (start !== current) before[dimension.id] = start;
     }
-    if (!Object.keys(before).length) return;
-    undoStack.current.push({ assetId, before });
-    if (undoStack.current.length > 50) undoStack.current.shift();
+    pushUndoEntry(assetId, before);
   }
 
   async function undoLastDimensionChange() {
