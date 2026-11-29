@@ -361,19 +361,6 @@ export function DimensionPages({ projectId, assets, page, onPageChange, onReceiv
             <IconButton variant="solid" size="sm" label="删除当前 Page" disabled={!current || loading || Boolean(pendingPageDeletion)} onClick={() => deletePage()}>
               <Trash2 size={14} aria-hidden />
             </IconButton>
-            <Button
-              variant="primary"
-              icon={<Plus size={14} aria-hidden />}
-              disabled={!current || loading}
-              onClick={() => {
-                setSearch("");
-                setTags([]);
-                setSelected([]);
-                setPicker(true);
-              }}
-            >
-              添加素材
-            </Button>
           </div>
         ) : null}
       </div>
@@ -412,6 +399,13 @@ export function DimensionPages({ projectId, assets, page, onPageChange, onReceiv
             syncStatus={syncStatus}
             onRetrySync={onRetrySync}
             onAddDimension={onAddDimension}
+            onAddAsset={() => {
+              setSearch("");
+              setTags([]);
+              setSelected([]);
+              setPicker(true);
+            }}
+            addAssetDisabled={!current || loading || busy}
             onMessage={onMessage}
             onEditDimension={(dimension) => { const found = current.dimensions.find((d) => d.id === dimension.id); if (found) onEditDimension(found); }}
             readOnly={readOnly}

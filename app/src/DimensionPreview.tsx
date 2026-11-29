@@ -1,6 +1,6 @@
 "use client";
 
-import { Aperture, Box, Bug, Crosshair, Images, Layers, Maximize2, Minimize2, Minus, MousePointer2, Pencil, Pin, Plus, RotateCcw, X } from "lucide-react";
+import { Aperture, Box, Bug, Crosshair, Images, Layers, Maximize2, Minimize2, Minus, Pencil, Pin, Plus, RotateCcw, X } from "lucide-react";
 import { CSSProperties, PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState, IconButton, RangeSlider, SyncStatusDot, TagLabel, cn } from "./ui";
 import { PreviewLikeButton } from "./PreviewLikeButton";
@@ -255,6 +255,8 @@ export function DimensionPreview({
   onTogglePin,
   onRateLike,
   onAddDimension,
+  onAddAsset,
+  addAssetDisabled = false,
   onEditDimension,
   selectedIds,
   onSelectedIdsChange,
@@ -271,6 +273,9 @@ export function DimensionPreview({
   onTogglePin?: (assetId: string, pinned: boolean) => void | Promise<void>;
   onRateLike?: (assetId: string, rating: number) => void | Promise<void>;
   onAddDimension: () => void;
+  /** 维度预览工具栏的“添加素材”入口；只读时不传 */
+  onAddAsset?: () => void;
+  addAssetDisabled?: boolean;
   onEditDimension: (dimension: Dimension) => void;
   selectedIds: string[];
   onSelectedIdsChange: (ids: string[]) => void;
@@ -2423,12 +2428,19 @@ export function DimensionPreview({
         </div>
       </aside>
       <div className="preview-workspace">
-        <div className="flex min-h-[52px] items-center justify-between gap-2.5 border-b border-line px-[13px] py-2.5 max-sm:overflow-x-auto">
-          <span className="min-w-0 flex-1 truncate text-sm text-muted">{mode ? `${mode}D 预览` : "未选择维度"} · {mode === 1 ? "左右拖动图片改变维度值" : mode === 2 ? "在平面中拖动图片改变两项维度" : mode === 3 ? "左键拖动旋转视角；点击图片查看详情" : "选择 1～3 个维度开始预览"}</span>
-          <div className="flex flex-none items-center gap-2.5">
-            <span className="flex items-center gap-1 whitespace-nowrap text-2xs text-sage" title="双指滑动平移，鼠标滚轮或触控板捏合缩放；也可用空格 + 左键或中键拖动平移">
-              <MousePointer2 size={13} aria-hidden />双指平移 · 捏合缩放
-            </span>
+        <div className="flex min-h-[52px] items-center gap-2.5 border-b border-line px-[13px] py-2.5 max-sm:overflow-x-auto">
+          {!readOnly && onAddAsset ? (
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Plus size={14} aria-hidden />}
+              disabled={addAssetDisabled}
+              onClick={onAddAsset}
+            >
+              添加素材
+            </Button>
+          ) : null}
+          <div className="ml-auto flex flex-none items-center gap-2.5">
             <div className="flex h-[29px] items-center rounded-md border border-line bg-white">
               <IconButton size="sm" label="缩小" className="size-[27px] rounded-none border-0" onClick={() => { clearFan(); setZoom((value) => Math.max(.35, value - .1)); }}>
                 <Minus size={14} aria-hidden />
