@@ -2447,17 +2447,6 @@ export function DimensionPreview({
       </aside>
       <div className="preview-workspace">
         <div className="flex min-h-[52px] items-center gap-2.5 border-b border-line px-[13px] py-2.5 max-sm:overflow-x-auto">
-          {!readOnly && onAddAsset ? (
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Plus size={14} aria-hidden />}
-              disabled={addAssetDisabled}
-              onClick={onAddAsset}
-            >
-              添加素材
-            </Button>
-          ) : null}
           <div className="ml-auto flex flex-none items-center gap-2.5">
             <div className="flex h-[29px] items-center rounded-md border border-line bg-white">
               <IconButton size="sm" label="缩小" className="size-[27px] rounded-none border-0" onClick={() => { clearFan(); setZoom((value) => Math.max(.35, value - .1)); }}>
@@ -2534,6 +2523,17 @@ export function DimensionPreview({
                   <Crosshair size={15} aria-hidden />
                 </IconButton>
               </>
+            ) : null}
+            {!readOnly && onAddAsset ? (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Plus size={14} aria-hidden />}
+                disabled={addAssetDisabled}
+                onClick={onAddAsset}
+              >
+                添加素材
+              </Button>
             ) : null}
           </div>
         </div>
