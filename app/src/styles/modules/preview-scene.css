@@ -1102,10 +1102,11 @@
   }
 
   /*
-   * 开发调试：绿色描边标出 hover 保持范围。
+   * 开发调试：绿色描边标出 hover 保持范围与触发命中区域。
    * 统一画在场景最顶部的调试层（z-index 高于图片、hover 前景层、操作条与堆平面）；
+   * 空闲时用点线画每个单图/堆的触发区域；hover 时：
    * 单图 = 放大图 + 操作条 + 32px 容错区；堆 = 展开平面（实线）；
-   * 堆内单图卡片 = 卡片 + 放大图 + 固定/点赞按钮（虚线）。
+   * 堆内单图卡片 = 卡片可见内容 + 放大图 + 固定/点赞按钮（虚线）。
    */
   .hover-debug-layer {
     position: absolute;
@@ -1122,6 +1123,12 @@
 
   .hover-debug-range-dashed {
     border-style: dashed;
+  }
+
+  /* 空闲（没有 hover）时，各元素自己的触发命中区域 */
+  .hover-debug-range-trigger {
+    border-style: dotted;
+    border-color: #22c55e;
   }
 
   @media (max-width: 1180px) {

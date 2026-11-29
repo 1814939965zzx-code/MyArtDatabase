@@ -95,6 +95,31 @@ type HoverPreview = {
 };
 // 开发调试：hover 保持范围的屏幕矩形（相对 scene-viewport）
 type DebugRangeRect = { left: number; top: number; width: number; height: number };
+
+/**
+ * object-fit: contain 图片的可见内容矩形：按图片自然比例在容器内居中。
+ * 优先用图片自然尺寸，其次用素材元数据宽高；拿不到比例时退回容器矩形。
+ * hover 命中与保持范围都使用它，避免把方形卡片/父容器的空白区算进图片区域。
+ */
+function imageContentRect(container: DOMRect, image: HTMLImageElement | null, asset?: { width?: number; height?: number }): DOMRect {
+  const naturalWidth = image?.naturalWidth ?? 0;
+  const naturalHeight = image?.naturalHeight ?? 0;
+  const width = asset?.width ?? 0;
+  const height = asset?.height ?? 0;
+  const ratio = naturalWidth > 0 && naturalHeight > 0
+    ? naturalWidth / naturalHeight
+    : width > 0 && height > 0
+      ? width / height
+      : 0;
+  if (!(ratio > 0) || !(container.width > 0) || !(container.height > 0)) return container;
+  const containerRatio = container.width / container.height;
+  if (ratio >= containerRatio) {
+    const contentHeight = container.width / ratio;
+    return new DOMRect(container.left, container.top + (container.height - contentHeight) / 2, container.width, contentHeight);
+  }
+  const contentWidth = container.height * ratio;
+  return new DOMRect(container.left + (container.width - contentWidth) / 2, container.top, contentWidth, container.height);
+}
 // 缩放导致聚堆重组时的 FLIP 快照：按素材记录当前屏幕位置与可见表示
 type FlipLayoutEntry = {
   left: number;
@@ -287,7 +312,12 @@ export function DimensionPreview({
   const [showClusterDebug, setShowClusterDebug] = useState(false);
   // 开发调试开关：绿色描边标出实际的 hover 保持范围（移出即退出 hover）
   const [showHoverDebug, setShowHoverDebug] = useState(false);
-  const [hoverDebugRects, setHoverDebugRects] = useState<{ single: DebugRangeRect | null; plane: DebugRangeRect | null; card: DebugRangeRect | null }>({ single: null, plane: null, card: null });
+  const [hoverDebugRects, setHoverDebugRects] = useState<{
+    single: DebugRangeRect | null;
+    plane: DebugRangeRect | null;
+    card: DebugRangeRect | null;
+    triggers: DebugRangeRect[];
+  }>({ single: null, plane: null, card: null, triggers: [] });
   const [blurEnabled, setBlurEnabled] = useState(true);
   // 聚堆开关（R2）：关闭后所有素材按真实坐标单张显示；只存本机偏好，不写服务端。
   const [stackingEnabled, setStackingEnabled] = useState<boolean>(() => {
@@ -353,6 +383,7 @@ export function DimensionPreview({
     () => selectedIds.map((id) => dimensions.find((dimension) => dimension.id === id)).filter(Boolean) as Dimension[],
     [dimensions, selectedIds],
   );
+  const assetById = useMemo(() => new Map(assets.map((asset) => [asset.id, asset])), [assets]);
   const mode = selected.length;
   // 图片按场景坐标固定比例渲染：格距与格数只由场景尺寸、图片比例和图片缩放系数决定，
   // 缩放视图只做整体等比放大（见 gridMinimumSpacing）。
@@ -878,17 +909,21 @@ export function DimensionPreview({
   }, []);
 
   /*
-   * 开发调试：计算 hover 保持范围的实际边界，供绿色指示线渲染。
+   * 开发调试：计算 hover 保持范围 / 空闲时的触发范围，供绿色指示线渲染。
    * 单图：放大图 + 右侧操作条 + 32px 容错区（与 pointInHoverRetention 完全一致）。
-   * 堆：整个展开平面（离开平面即收起，实线）。
-   * 堆内单图：卡片 + 放大图 + 固定/点赞按钮的走廊（虚线；卡片放大有 0.18s 过渡，结束后再量一次）。
+   * 堆：整个展开平面（实线）。
+   * 堆内单图：卡片可见内容 + 放大图 + 固定/点赞按钮（虚线；卡片放大有 0.18s 过渡，结束后再量一次）。
+   * 空闲时（没有 hover）：每个单图/堆各自的触发命中区域（点线）。
    */
   useLayoutEffect(() => {
     if (!debugEnabled || !showHoverDebug) {
-      setHoverDebugRects((current) => (current.single || current.plane || current.card ? { single: null, plane: null, card: null } : current));
+      setHoverDebugRects((current) => (current.single || current.plane || current.card || current.triggers.length
+        ? { single: null, plane: null, card: null, triggers: [] }
+        : current));
       return;
     }
-    const viewport = sceneViewportRef.current?.getBoundingClientRect();
+    const viewportElement = sceneViewportRef.current;
+    const viewport = viewportElement?.getBoundingClientRect();
     if (!viewport) return;
     let timer: number | null = null;
     const update = () => {
@@ -924,14 +959,32 @@ export function DimensionPreview({
           };
         }
       }
-      setHoverDebugRects({ single, plane, card });
+      const triggers: DebugRangeRect[] = [];
+      if (!hoverFocusActive) {
+        scenePlaneRef.current?.querySelectorAll<HTMLElement>(".preview-asset:not(.octant-hidden)").forEach((element) => {
+          const assetId = element.dataset.assetId;
+          const rect = element.dataset.stackKey
+            ? (element.querySelector<HTMLElement>(".stack-grid") ?? element).getBoundingClientRect()
+            : assetHitRect(element, assetId ? assetById.get(assetId) : undefined);
+          triggers.push({
+            left: rect.left - viewport.left,
+            top: rect.top - viewport.top,
+            width: rect.width,
+            height: rect.height,
+          });
+        });
+      }
+      setHoverDebugRects({ single, plane, card, triggers });
     };
     update();
     if (planeCluster && hoveredPlaneCardId) timer = window.setTimeout(update, 220);
     return () => {
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, [debugEnabled, showHoverDebug, hoverPreview, readOnly, planeCluster, hoveredPlaneCardId, viewPan]);
+  }, [
+    debugEnabled, showHoverDebug, hoverPreview, readOnly, planeCluster, hoveredPlaneCardId, viewPan,
+    hoverFocusActive, zoom, rotateX, rotateZ, assetScale, sceneSize, mode, assets, stackingEnabled,
+  ]);
 
   // 缩放视图或图片缩放系数变化导致聚堆重组时，用 200ms FLIP 让素材滑入/滑出堆；
   // 旋转、平移、拖动改维度不会触发。n 现在是当前视图的直接计算结果，不再需要预测下一帧的格数。
@@ -1194,22 +1247,35 @@ export function DimensionPreview({
     setRotateX(Math.max(0, Math.min(180, active.rotateX - dy * .24)));
   }
 
-  /** 图片的实际可见矩形：堆按单图封面框命中，单张按 hover 放大后的图片矩形命中。 */
-  function assetVisualElement(asset: HTMLElement): HTMLElement | null {
-    if (asset.dataset.stackKey) {
-      return asset.querySelector<HTMLElement>(".stack-grid") ?? asset.querySelector<HTMLElement>(".preview-asset-face");
+  /**
+   * 素材的实际 hover 命中矩形：
+   * - 堆按扇形叠层的整体外框（封面 + 露出的叠层边角）；
+   * - 单张按图片自然比例贴合 object-fit: contain 的可见内容，不用父级容器尺寸。
+   */
+  function assetHitRect(element: HTMLElement, asset?: Asset): DOMRect {
+    if (element.dataset.stackKey) {
+      return (element.querySelector<HTMLElement>(".stack-grid")
+        ?? element.querySelector<HTMLElement>(".preview-asset-face")
+        ?? element).getBoundingClientRect();
     }
-    return asset.querySelector<HTMLElement>(".preview-asset-face img, .preview-art-flip > i, .preview-asset-face > i")
-      ?? asset.querySelector<HTMLElement>(".preview-asset-face");
+    const image = element.querySelector<HTMLImageElement>(".preview-art-flip > img, .preview-asset-face > img");
+    if (image) return imageContentRect(image.getBoundingClientRect(), image, asset);
+    return element.getBoundingClientRect();
   }
 
-  /** 单张图片未放大的 face 矩形，用作前景层的屏幕定位基准。 */
+  /** 单张图片可见内容的未放大屏幕矩形，用作前景层定位与命中基准。 */
   function faceRectOf(targetId: string): DOMRect | null {
     const plane = scenePlaneRef.current;
     if (!plane) return null;
     const target = Array.from(plane.querySelectorAll<HTMLElement>(".preview-asset:not([data-stack-key])"))
       .find((asset) => asset.dataset.assetId === targetId);
-    return target?.querySelector<HTMLElement>(".preview-asset-face")?.getBoundingClientRect() ?? null;
+    if (!target) return null;
+    const face = target.querySelector<HTMLElement>(".preview-asset-face");
+    if (!face) return null;
+    const image = face.querySelector<HTMLImageElement>("img");
+    return image
+      ? imageContentRect(image.getBoundingClientRect(), image, assetById.get(targetId))
+      : face.getBoundingClientRect();
   }
 
   /** 记录所有可见素材表示的屏幕位置；堆内未展示的成员回落到堆网格中心。 */
@@ -1358,8 +1424,9 @@ export function DimensionPreview({
       .map((asset, order) => {
         const blurred = asset.dataset.hoverDisabled === "true";
         if (!includeBlurred && blurred) return null;
-        // 命中检测跟随图片实际视觉大小：hover 放大时用放大后的 img/占位符 rect，平时用原始 rect
-        const rect = assetVisualElement(asset)?.getBoundingClientRect();
+        // 命中检测跟随图片实际可见内容：按自然比例取 object-fit: contain 的内容矩形，不用父容器尺寸
+        const assetId = asset.dataset.assetId;
+        const rect = assetHitRect(asset, assetId ? assetById.get(assetId) : undefined);
         if (!rect || clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return null;
         return {
           id: asset.dataset.assetId ?? null,
@@ -1386,7 +1453,8 @@ export function DimensionPreview({
     const target = Array.from(plane.querySelectorAll<HTMLElement>(".preview-asset:not(.octant-hidden)"))
       .find((asset) => asset.dataset.assetId === targetId);
     if (!target) return null;
-    return assetVisualElement(target)?.getBoundingClientRect() ?? null;
+    const asset = target.dataset.assetId ? assetById.get(target.dataset.assetId) : undefined;
+    return assetHitRect(target, asset);
   }
 
   /** 计算以 anchorId 为中心的焦点循环列表：所有与放大区域屏幕重叠的图片（单张 + 堆），按投影深度从前往后排序。 */
@@ -1407,7 +1475,7 @@ export function DimensionPreview({
       const id = candidate.dataset.assetId;
       if (!id) return;
       const stack = Boolean(candidate.dataset.stackKey);
-      const candidateRect = assetVisualElement(candidate)?.getBoundingClientRect();
+      const candidateRect = visualRectOf(id);
       if (!candidateRect) return;
       const overlaps = expanded.left < candidateRect.right && expanded.right > candidateRect.left
         && expanded.top < candidateRect.bottom && expanded.bottom > candidateRect.top;
@@ -1781,6 +1849,13 @@ export function DimensionPreview({
       setStackHover(null);
       return;
     }
+    // 堆展开时，指针即使移出平面、只要还在当前单图卡片的保持范围内，就继续保留堆 hover。
+    if (planeClusterRef.current && hoveredPlaneCardId
+      && pointInPlaneCardCorridor(hoveredPlaneCardId, event.clientX, event.clientY)) {
+      cancelHoverLeave();
+      cancelPlaneCardPinHide();
+      return;
+    }
     if (pointInHoverActions(event.clientX, event.clientY)) {
       cancelHoverLeave();
       return;
@@ -1790,13 +1865,27 @@ export function DimensionPreview({
       return;
     }
     const hit = assetAtPoint(event.clientX, event.clientY, true);
-    // 模糊对象不参与 hover：既不会成为新目标，也不会清除当前 hover；指针移到空白处才结束。
-    // 例外：已经 hover 单张/堆时，其余堆会被聚焦压暗，但用户明确移到堆上仍应展开它。
+    // 模糊对象不参与 hover：既不会成为新目标，也不会在保持区内清除当前 hover；
+    // 但离开保持区后，即使指针落在模糊素材上，也应结束当前 hover，保证绿线就是实际边界。
     if (hit?.blurred) {
       if (hit.stackKey && hoverFocusActive) {
         cancelHoverLeave();
         setAssetHover(null);
         setStackHover(hit.stackKey);
+        return;
+      }
+      if (pointInHoverRetention(event.clientX, event.clientY)) {
+        cancelHoverLeave();
+        return;
+      }
+      if (planeClusterRef.current) {
+        setAssetHover(null);
+        setStackHover(null);
+        return;
+      }
+      if (hoverPreview && !hoverPreview.closing) {
+        scheduleHoverLeave();
+        return;
       }
       return;
     }
@@ -1841,23 +1930,46 @@ export function DimensionPreview({
     setStackHover(null);
   }
 
-  function planeCardCorridorRect(assetId: string) {
+  /**
+   * 平面卡片的几何：
+   * - 命中/保持按图片自然比例贴合的内容矩形，不用方形卡片的整块区域；
+   * - 操作按钮（固定、Like）也算在卡片 hover 范围内。
+   */
+  function planeCardGeometry(assetId: string) {
     const plane = sceneViewportRef.current;
     if (!plane) return null;
     const card = Array.from(plane.querySelectorAll<HTMLElement>("[data-plane-card-id]"))
       .find((element) => element.dataset.planeCardId === assetId);
     if (!card) return null;
-    const visual = card.firstElementChild instanceof HTMLElement ? card.firstElementChild : card;
-    const pin = card.querySelector<HTMLElement>(".plane-card-actions");
     const cardRect = card.getBoundingClientRect();
-    const visualRect = visual.getBoundingClientRect();
-    const pinRect = pin?.getBoundingClientRect();
+    const image = card.querySelector<HTMLImageElement>("img");
+    const visualRect = image
+      ? imageContentRect(image.getBoundingClientRect(), image, assetById.get(assetId))
+      : (card.firstElementChild instanceof HTMLElement ? card.firstElementChild.getBoundingClientRect() : cardRect);
+    const actions = card.querySelector<HTMLElement>(".plane-card-actions");
+    const actionsRect = actions?.getBoundingClientRect() ?? null;
+    return { cardRect, visualRect, actionsRect };
+  }
+
+  function planeCardCorridorRect(assetId: string) {
+    const geometry = planeCardGeometry(assetId);
+    if (!geometry) return null;
+    const { visualRect, actionsRect } = geometry;
     return {
-      left: Math.min(cardRect.left, visualRect.left, pinRect?.left ?? visualRect.left) - 8,
-      right: Math.max(cardRect.right, visualRect.right, pinRect?.right ?? visualRect.right) + 8,
-      top: Math.min(cardRect.top, visualRect.top, pinRect?.top ?? visualRect.top) - 8,
-      bottom: Math.max(cardRect.bottom, visualRect.bottom, pinRect?.bottom ?? visualRect.bottom) + 8,
+      left: Math.min(visualRect.left, actionsRect?.left ?? visualRect.left) - 8,
+      right: Math.max(visualRect.right, actionsRect?.right ?? visualRect.right) + 8,
+      top: Math.min(visualRect.top, actionsRect?.top ?? visualRect.top) - 8,
+      bottom: Math.max(visualRect.bottom, actionsRect?.bottom ?? visualRect.bottom) + 8,
     };
+  }
+
+  /** 平面的单图卡片触发/保持区域：可见图片内容 + 固定/点赞按钮。 */
+  function pointInPlaneCardRegion(assetId: string, clientX: number, clientY: number) {
+    const geometry = planeCardGeometry(assetId);
+    if (!geometry) return false;
+    const inside = (rect: { left: number; right: number; top: number; bottom: number } | null) => Boolean(rect
+      && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom);
+    return inside(geometry.visualRect) || inside(geometry.actionsRect);
   }
 
   function pointInPlaneCardCorridor(assetId: string, clientX: number, clientY: number) {
@@ -1867,10 +1979,8 @@ export function DimensionPreview({
 
   function trackPlaneCardHover(event: PointerEvent<HTMLDivElement>) {
     if (!hoveredPlaneCardId || planeDrag.current) return;
-    const planeRect = event.currentTarget.getBoundingClientRect();
-    const inPlane = event.clientX >= planeRect.left && event.clientX <= planeRect.right
-      && event.clientY >= planeRect.top && event.clientY <= planeRect.bottom;
-    if (inPlane || pointInPlaneCardCorridor(hoveredPlaneCardId, event.clientX, event.clientY)) {
+    // 保持范围以当前卡片自身的内容 + 按钮走廊为准；指针只是留在平面空白处不能继续保留卡片 hover。
+    if (pointInPlaneCardCorridor(hoveredPlaneCardId, event.clientX, event.clientY)) {
       cancelPlaneCardPinHide();
     } else {
       schedulePlaneCardPinHide();
@@ -2279,8 +2389,8 @@ export function DimensionPreview({
                   size="sm"
                   variant="solid"
                   active={showHoverDebug}
-                  label="调试：显示 hover 保持范围"
-                  title="调试：绿色描边标出 hover 保持范围（移出即退出）。单图 = 放大图 + 操作条 + 32px 容错区；堆 = 展开平面（实线）；堆内单图 = 卡片 + 放大图 + 操作按钮（虚线）"
+                  label="调试：显示 hover 保持/触发范围"
+                  title="调试：绿色描边显示 hover 范围。空闲时点线 = 各元素触发区；单图 = 放大内容 + 操作条 + 32px（实线）；堆 = 展开平面（实线）；堆内单图 = 卡片内容 + 放大图 + 按钮（虚线）"
                   className="size-[31px]"
                   onClick={() => setShowHoverDebug((active) => !active)}
                 >
@@ -2576,6 +2686,10 @@ export function DimensionPreview({
               {debugEnabled && showHoverDebug ? (
                 // 统一画在场景最顶部的调试层：绿色线不会被图片、操作条或堆平面盖住
                 <div className="hover-debug-layer" aria-hidden="true">
+                  {hoverDebugRects.triggers.map((rect, index) => (
+                    // 空闲时：每个单图/堆自己的触发命中区域（按图片比例贴合）
+                    <div key={`hover-trigger-${index}`} className="hover-debug-range hover-debug-range-trigger" style={rect} />
+                  ))}
                   {hoverDebugRects.plane ? (
                     // 堆的保持边界：整个展开平面（实线）
                     <div className="hover-debug-range hover-debug-range-plane" style={hoverDebugRects.plane} />
@@ -2728,11 +2842,17 @@ export function DimensionPreview({
                                 cancelPlaneCardPinHide();
                                 return;
                               }
+                              // 只有真正落在图片内容或操作按钮上才触发卡片 hover，方形卡片的空白区不算
+                              if (!pointInPlaneCardRegion(member.id, event.clientX, event.clientY)) return;
                               showPlaneCardPin(member.id);
                             }}
                             onPointerMove={(event) => {
                               if (hoveredPlaneCardId && hoveredPlaneCardId !== member.id && pointInPlaneCardCorridor(hoveredPlaneCardId, event.clientX, event.clientY)) {
                                 cancelPlaneCardPinHide();
+                                return;
+                              }
+                              if (!pointInPlaneCardRegion(member.id, event.clientX, event.clientY)) {
+                                if (hoveredPlaneCardId === member.id) schedulePlaneCardPinHide();
                                 return;
                               }
                               if (hoveredPlaneCardId !== member.id) showPlaneCardPin(member.id);
