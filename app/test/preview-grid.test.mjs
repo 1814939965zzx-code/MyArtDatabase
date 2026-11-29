@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { gridCell, gridCellKey, gridClusterCell, gridClusterKey, gridDivisionsForView, gridMinimumSpacing, gridTicksFor, orderByViewDepth, orderLikedFirst, orderStackGrid, orderStackMembers, PREVIEW_DIVISION_LADDER, PREVIEW_STACK_VISIBLE, previewAssetAspectRatio, stackPreviewMembers, stackScreenOverhang, zoomPanAtPointer } from "../src/previewGrid.ts";
+import { gridCell, gridCellKey, gridClusterCell, gridClusterKey, gridDivisionsForView, gridMinimumSpacing, gridTicksFor, orderByViewDepth, orderLikedFirst, orderStackGrid, orderStackMembers, PREVIEW_DIVISION_LADDER, PREVIEW_STACK_VISIBLE, previewAssetAspectRatio, stackPreviewMembers, stackOverhang, zoomPanAtPointer } from "../src/previewGrid.ts";
 
 test("zero is always a grid boundary and every half-axis is divided into n equal cells", () => {
   for (const divisions of [1, 2, 3, 4, 5, 7, 8, 11, 16, 32, 64, 128, 256]) {
@@ -90,7 +90,7 @@ test("half divisions use the fixed ladder and keep the cell spacing at least M",
     const cell = (100 / expected) * (scene * zoom / 200);
     assert.ok(cell >= spacing);
   }
-  assert.equal(gridDivisionsForView(750 * .55, 1, gridMinimumSpacing([], 2, 1.35, .55)), 1);
+  assert.equal(gridDivisionsForView(750 * .55, 1, gridMinimumSpacing([], 2, 1.35)), 1);
 });
 
 test("half divisions stay equal and axis-aligned at every level", () => {
@@ -253,6 +253,15 @@ test("the expanded plane orders members front-to-back only when it opens", () =>
   );
 });
 
+test("fixed-ratio images keep the same grid density at every scene zoom", () => {
+  const sceneSpacing = gridMinimumSpacing([{ width: 900, height: 1600 }], 2, 1);
+  const base = gridDivisionsForView(1000, 1, sceneSpacing);
+  for (const zoom of [.35, .5, 1, 1.37, 2, 2.8]) {
+    // 场景放大到 zoom 倍时，图片与格距也同为 zoom 倍，n 保持不变。
+    assert.equal(gridDivisionsForView(1000, zoom, sceneSpacing * zoom), base);
+  }
+});
+
 test("normal image proportions and stack overhang determine spacing, including scale", () => {
   const portrait = [{ width: 900, height: 1600 }];
   assert.equal(previewAssetAspectRatio(portrait[0]), "3 / 4");
@@ -264,8 +273,7 @@ test("normal image proportions and stack overhang determine spacing, including s
   assert.equal(gridMinimumSpacing(portrait, 3, 2), 264);
   assert.equal(gridMinimumSpacing([{ width: 1600, height: 900 }], 2, 1), 130);
   assert.equal(gridMinimumSpacing([{}], 2, 1), 130);
-  assert.equal(gridMinimumSpacing([{}], 2, .5, 2), 101);
-  assert.equal(gridMinimumSpacing([{}], 2, 2, .5), 212);
+  assert.equal(gridMinimumSpacing([{}], 2, 2), 220);
 });
 
 test("larger pictures coarsen the grid and smaller pictures allow finer cells", () => {
@@ -329,12 +337,10 @@ test("Like priority chooses the cover and preserves spatial/depth order within e
 });
 
 
-test("fan stack spacing reserves its visible edges across image and scene scales", () => {
+test("fan stack spacing reserves its visible edges across image scales", () => {
   const assets = [{ width: 100, height: 100 }, { width: 100, height: 100 }];
   for (const scale of [.5, .7, 1, 1.5, 2]) {
-    for (const zoom of [.25, .5, 1, 2, 4]) {
-      assert.ok(gridMinimumSpacing(assets, 2, scale, zoom) >= 90 * scale + 2 * stackScreenOverhang(scale) + 24);
-    }
+    assert.ok(gridMinimumSpacing(assets, 2, scale) >= 90 * scale + 2 * stackOverhang(scale) + 24);
   }
 });
 
@@ -342,7 +348,7 @@ test("fan stack spacing reserves its visible edges across image and scene scales
 test("portrait fan stacks reserve height as well as width", () => {
   const assets = [{ width: 3, height: 4 }, { width: 1, height: 1 }];
   for (const scale of [.5, .7, 1, 1.5, 2]) {
-    assert.ok(gridMinimumSpacing(assets, 2, scale) >= 120 * scale + 2 * stackScreenOverhang(scale) + 24);
+    assert.ok(gridMinimumSpacing(assets, 2, scale) >= 120 * scale + 2 * stackOverhang(scale) + 24);
   }
 });
 

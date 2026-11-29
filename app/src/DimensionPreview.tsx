@@ -6,7 +6,7 @@ import { Button, EmptyState, IconButton, RangeSlider, SyncStatusDot, TagLabel, c
 import { PreviewLikeButton } from "./PreviewLikeButton";
 import { useViewportGestures } from "./useViewportGestures";
 import { displayDimensionValue } from "./dimensionScale";
-import { gridClusterCell, gridClusterKey, gridDivisionsForView, gridMinimumSpacing, gridTicksFor, orderLikedFirst, orderByViewDepth, orderStackGrid, orderStackMembers, PREVIEW_ASSET_WIDTH, previewAssetAspectRatio as aspectRatioFor, stackPreviewMembers, stackScreenOverhang, zoomPanAtPointer } from "./previewGrid";
+import { gridClusterCell, gridClusterKey, gridDivisionsForView, gridMinimumSpacing, gridTicksFor, orderLikedFirst, orderByViewDepth, orderStackGrid, orderStackMembers, PREVIEW_ASSET_WIDTH, previewAssetAspectRatio as aspectRatioFor, stackPreviewMembers, stackOverhang, zoomPanAtPointer } from "./previewGrid";
 import { autoAssetScaleForViewport, readPreviewScalePreference, writePreviewScalePreference, type PreviewScalePreference } from "./previewScale";
 
 type Dimension = { id: string; leftLabel: string; rightLabel: string };
@@ -273,6 +273,7 @@ export function DimensionPreview({
   const [overrides, setOverrides] = useState<Record<string, Record<string, number>>>({});
   const [sceneSize, setSceneSize] = useState(0);
   // 图片缩放系数：作用于预览场景内所有图片（单张/堆/展开平面卡片），100% 为默认 90px。
+  // 图片按场景坐标固定比例渲染（90px × 系数），会随视图缩放同比放大/缩小，不再固定屏幕尺寸。
   // 自动挡位按浏览器窗口尺寸选 70%/100%/150%，手动值按设备记住；具体解析见 previewScale.ts。
   const [scalePreference, setScalePreference] = useState<PreviewScalePreference>(() => readPreviewScalePreference());
   const [scaleViewport, setScaleViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
@@ -347,8 +348,8 @@ export function DimensionPreview({
     [dimensions, selectedIds],
   );
   const mode = selected.length;
-  // 刻度计算用的缩放量化到 1%，避免捏合手势在阶梯边界附近抖动；M 也用同一量化值，保证同一视图只有一套输入。
-  const gridZoom = Math.round(zoom * 100) / 100;
+  // 图片按场景坐标固定比例渲染：格距与格数只由场景尺寸、图片比例和图片缩放系数决定，
+  // 缩放视图只做整体等比放大（见 gridMinimumSpacing）。
   // 坐标角标开关只属于 3D 的立方体；1D/2D 的坐标 tag 永远显示，不受它影响
   const activeHiddenLabelGroups = mode === 3 ? hiddenLabelGroups : [];
   // hover 单张/堆期间，其余图片、堆与坐标 tag 统一失焦、压暗，网格与坐标线降透明度
@@ -358,18 +359,17 @@ export function DimensionPreview({
     assets.filter((asset) => assetBelongsToIsolatedOctant(asset.dimensionValues)),
     mode,
     assetScale,
-    gridZoom,
-  ), [assets, mode, assetScale, gridZoom, selected, isolatedOctants]);
+  ), [assets, mode, assetScale, selected, isolatedOctants]);
   useEffect(() => () => {
     if (hoverCloseTimer.current !== null) window.clearTimeout(hoverCloseTimer.current);
     if (hoverLeaveTimer.current !== null) window.clearTimeout(hoverLeaveTimer.current);
     if (planeCardPinTimer.current !== null) window.clearTimeout(planeCardPinTimer.current);
   }, []);
-  // n 由当前视图唯一确定：固定阶梯 + zoom 量化；不读取上一次的 n，也不按缩放方向回退。
-  // 0 始终是格子边界，正负两半各分成 n 格。
+  // n 由当前视图唯一确定：固定阶梯 + 场景坐标；不读取上一次的 n，也不按缩放方向回退。
+  // 图片随场景缩放同比放大，所以这里按 100% 场景缩放计算，缩放视图不会改变 n。
   const activeGridDivisions = useMemo(
-    () => gridDivisionsForView(sceneSize, gridZoom, minimumGridSpacing),
-    [sceneSize, gridZoom, minimumGridSpacing],
+    () => gridDivisionsForView(sceneSize, 1, minimumGridSpacing),
+    [sceneSize, minimumGridSpacing],
   );
   const gridTicks = useMemo(() => gridTicksFor(activeGridDivisions), [activeGridDivisions]);
   const sceneRotateX = ((rotateX + 180) % 360 + 360) % 360 - 180;
@@ -2144,7 +2144,7 @@ export function DimensionPreview({
                 <Plus size={14} aria-hidden />
               </IconButton>
             </div>
-            <div className="flex h-[29px] items-center gap-1.5 rounded-md border border-line bg-white px-2 text-muted" role="group" aria-label="图片缩放系数与自动挡位" title="图片缩放系数：作用于预览内所有图片（50%～200%）；自动挡位按窗口大小选择 70%/100%/150%">
+            <div className="flex h-[29px] items-center gap-1.5 rounded-md border border-line bg-white px-2 text-muted" role="group" aria-label="图片缩放系数与自动挡位" title="图片缩放系数：图片按场景坐标固定比例（100% = 90px），随视图缩放同比放大/缩小；自动挡位按窗口大小选择 70%/100%/150%">
               <button
                 type="button"
                 aria-pressed={scalePreference.mode === "auto"}
@@ -2229,7 +2229,7 @@ export function DimensionPreview({
               onAuxClick={(event) => event.preventDefault()}
               onMouseDown={(event) => { if (event.button === 1) event.preventDefault(); }}
             >
-              <div className="scene-scale" style={{ left: `calc(50% + ${viewPan.x}px)`, top: `calc(50% + ${viewPan.y}px)`, "--scene-scale": zoom, "--asset-size": `${(60 * assetScale) / zoom}px` } as CSSProperties}>
+              <div className="scene-scale" style={{ left: `calc(50% + ${viewPan.x}px)`, top: `calc(50% + ${viewPan.y}px)`, "--scene-scale": zoom, "--asset-size": `${60 * assetScale}px` } as CSSProperties}>
                 <div
                   ref={scenePlaneRef}
                   className="scene-plane"
@@ -2394,10 +2394,10 @@ export function DimensionPreview({
                       style={{
                         left: `${cluster.x / 10}%`,
                         top: `${cluster.y / 10}%`,
-                        "--asset-size": `${((isDropTarget ? 132 : PREVIEW_ASSET_WIDTH) * assetScale) / zoom}px`,
+                        "--asset-size": `${(isDropTarget ? 132 : PREVIEW_ASSET_WIDTH) * assetScale}px`,
                         "--asset-z": `${cluster.z * planeSize / 1000}px`,
                         "--asset-ratio": aspectRatioFor(previewMembers[0]),
-                        "--stack-overhang": `${stackScreenOverhang(assetScale) / zoom}px`,
+                        "--stack-overhang": `${stackOverhang(assetScale)}px`,
                         "--persp": stackPersp,
                         "--billboard-rx": `${mode === 3 ? -sceneRotateX : 0}deg`,
                         "--billboard-rz": `${mode === 3 ? -sceneRotateZ : 0}deg`,
@@ -2468,7 +2468,7 @@ export function DimensionPreview({
                       style={{
                         left: `${x / 10}%`,
                         top: `${y / 10}%`,
-                        "--asset-size": `${(PREVIEW_ASSET_WIDTH * assetScale) / zoom}px`,
+                        "--asset-size": `${PREVIEW_ASSET_WIDTH * assetScale}px`,
                         "--asset-z": `${z * planeSize / 1000}px`,
                         "--asset-ratio": aspectRatioFor(asset),
                         "--persp": persp,
@@ -2578,7 +2578,8 @@ export function DimensionPreview({
                 const viewport = sceneViewportRef.current;
                 const members = cluster.members.map((member) => assets.find((asset) => asset.id === member.id) ?? member);
                 const count = members.length;
-                const cardSize = PLANE_CARD_SIZE * assetScale;
+                // 展开平面与场景内图片保持同一视觉比例：卡片尺寸随当前场景缩放同比放大。
+                const cardSize = PLANE_CARD_SIZE * assetScale * zoom;
                 const { columns, rows, width: planeWidth, height: planeHeight } = planeDimensions(count, cardSize);
                 const planeWidthWithPin = planeWidth + PLANE_PIN_OVERHANG;
                 const projected = projectValuePoint(cluster.x, cluster.y, cluster.z);

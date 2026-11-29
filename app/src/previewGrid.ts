@@ -40,18 +40,27 @@ export function previewAssetAspectRatio(asset: AssetSize): string {
   return "1 / 1";
 }
 
-/** 扇形叠层的屏幕外沿；小图也保留足够可见的图片边角。 */
-export function stackScreenOverhang(assetScale: number): number {
+/**
+ * 扇形叠层的外沿（场景坐标）；小图也保留足够可见的图片边角。
+ * 与图片一样按场景坐标定义，随视图缩放同比放大。
+ */
+export function stackOverhang(assetScale: number): number {
   return Math.max(12, PREVIEW_ASSET_WIDTH * assetScale * 0.16);
 }
 
-export function gridMinimumSpacing(assets: readonly AssetSize[], mode: number, assetScale: number, sceneZoom = 1): number {
+/**
+ * 聚堆最小格距 M（场景坐标）。
+ *
+ * 图片按场景坐标固定比例渲染（90px × 图片缩放系数），格距也只由图片基准尺寸决定，
+ * 不再乘场景缩放：缩放视图只是整体等比放大，聚堆密度保持不变。
+ */
+export function gridMinimumSpacing(assets: readonly AssetSize[], mode: number, assetScale: number): number {
   // 叠层外沿是正常占用的一部分；hover / 拖入的临时放大不参与聚堆密度。
   const width = PREVIEW_ASSET_WIDTH * assetScale;
   const longestSide = mode >= 2 && assets.some((asset) => previewAssetAspectRatio(asset) === "3 / 4")
     ? width * 4 / 3 : width;
-  let footprint = Math.max(width + 16 * sceneZoom, longestSide);
-  if (assets.length > 1) footprint = Math.max(footprint, longestSide + 2 * stackScreenOverhang(assetScale));
+  let footprint = Math.max(width + 16, longestSide);
+  if (assets.length > 1) footprint = Math.max(footprint, longestSide + 2 * stackOverhang(assetScale));
   return footprint + 24;
 }
 
