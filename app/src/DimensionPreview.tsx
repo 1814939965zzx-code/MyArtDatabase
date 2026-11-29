@@ -161,8 +161,7 @@ const HOVER_FOCUS_SCRIM = "0.5";
 // hover 前景层：源图放大到 2.475 倍，图片相对前景层左上角偏移 73.75%
 const HOVER_PREVIEW_SCALE = 2.475;
 const HOVER_PREVIEW_INSET = 0.7375;
-// 鼠标离开图片后的容错区与延迟：保证能移动到右侧图标按钮
-const HOVER_RETENTION_PAD = 32;
+// 鼠标离开图片后的收起延迟：留出移动到右侧操作按钮的时间
 const HOVER_LEAVE_GRACE_MS = 160;
 // 平面卡片 pin 在图片外沿：给足移动到按钮的宽限时间
 const PLANE_CARD_PIN_GRACE_MS = 300;
@@ -333,7 +332,6 @@ export function DimensionPreview({
   const [hiddenLabelGroups, setHiddenLabelGroups] = useState<CornerLabelGroup[]>([]);
   const scenePlaneRef = useRef<HTMLDivElement>(null);
   const sceneViewportRef = useRef<HTMLDivElement>(null);
-  const stackPlaneRef = useRef<HTMLDivElement>(null);
   const cameraDrag = useRef<CameraDrag | null>(null);
   const viewPanDrag = useRef<ViewPan | null>(null);
   const assetDrag = useRef<AssetDrag | null>(null);
@@ -910,7 +908,7 @@ export function DimensionPreview({
 
   /*
    * 开发调试：计算 hover 保持范围 / 空闲时的触发范围，供绿色指示线渲染。
-   * 单图：放大图 + 右侧操作条 + 32px 容错区（与 pointInHoverRetention 完全一致）。
+   * 单图：放大图 + 右侧操作条（与 pointInHoverRetention 完全一致）。
    * 堆：整个展开平面（实线）。
    * 堆内单图：卡片可见内容 + 放大图 + 固定/点赞按钮（虚线；卡片放大有 0.18s 过渡，结束后再量一次）。
    * 空闲时（没有 hover）：每个单图/堆各自的触发命中区域（点线）。
@@ -930,22 +928,23 @@ export function DimensionPreview({
       const geometry = hoverGeometry();
       let single: DebugRangeRect | null = null;
       if (geometry) {
-        const left = Math.min(geometry.left, geometry.actions?.left ?? geometry.left) - HOVER_RETENTION_PAD;
-        const right = Math.max(geometry.right, geometry.actions?.right ?? geometry.right) + HOVER_RETENTION_PAD;
-        const top = Math.min(geometry.top, geometry.actions?.top ?? geometry.top) - HOVER_RETENTION_PAD;
-        const bottom = Math.max(geometry.bottom, geometry.actions?.bottom ?? geometry.bottom) + HOVER_RETENTION_PAD;
+        const left = Math.min(geometry.left, geometry.actions?.left ?? geometry.left);
+        const right = Math.max(geometry.right, geometry.actions?.right ?? geometry.right);
+        const top = Math.min(geometry.top, geometry.actions?.top ?? geometry.top);
+        const bottom = Math.max(geometry.bottom, geometry.actions?.bottom ?? geometry.bottom);
         single = { left, top, width: right - left, height: bottom - top };
       }
       let plane: DebugRangeRect | null = null;
-      const planeElement = stackPlaneRef.current;
-      if (planeCluster && planeElement) {
-        const rect = planeElement.getBoundingClientRect();
-        plane = {
-          left: rect.left - viewport.left,
-          top: rect.top - viewport.top,
-          width: rect.width,
-          height: rect.height,
-        };
+      if (planeCluster) {
+        const rect = planeImageRect();
+        if (rect) {
+          plane = {
+            left: rect.left - viewport.left,
+            top: rect.top - viewport.top,
+            width: rect.right - rect.left,
+            height: rect.bottom - rect.top,
+          };
+        }
       }
       let card: DebugRangeRect | null = null;
       if (planeCluster && hoveredPlaneCardId) {
@@ -963,9 +962,7 @@ export function DimensionPreview({
       if (!hoverFocusActive) {
         scenePlaneRef.current?.querySelectorAll<HTMLElement>(".preview-asset:not(.octant-hidden)").forEach((element) => {
           const assetId = element.dataset.assetId;
-          const rect = element.dataset.stackKey
-            ? (element.querySelector<HTMLElement>(".stack-grid") ?? element).getBoundingClientRect()
-            : assetHitRect(element, assetId ? assetById.get(assetId) : undefined);
+          const rect = assetHitRect(element, assetId ? assetById.get(assetId) : undefined);
           triggers.push({
             left: rect.left - viewport.left,
             top: rect.top - viewport.top,
@@ -1254,9 +1251,17 @@ export function DimensionPreview({
    */
   function assetHitRect(element: HTMLElement, asset?: Asset): DOMRect {
     if (element.dataset.stackKey) {
-      return (element.querySelector<HTMLElement>(".stack-grid")
-        ?? element.querySelector<HTMLElement>(".preview-asset-face")
-        ?? element).getBoundingClientRect();
+      // 收起堆只检测最上面那张封面图，扇形露出的后层边角不算命中区
+      const cover = element.querySelector<HTMLElement>(".stack-card[data-asset-id]");
+      if (cover) {
+        const image = cover.querySelector<HTMLImageElement>("img");
+        if (image) {
+          const coverId = cover.dataset.assetId;
+          return imageContentRect(cover.getBoundingClientRect(), image, coverId ? assetById.get(coverId) : undefined);
+        }
+        return cover.getBoundingClientRect();
+      }
+      return element.getBoundingClientRect();
     }
     const image = element.querySelector<HTMLImageElement>(".preview-art-flip > img, .preview-asset-face > img");
     if (image) return imageContentRect(image.getBoundingClientRect(), image, asset);
@@ -1829,16 +1834,16 @@ export function DimensionPreview({
     return Boolean(geometry && insideRect(clientX - geometry.viewportLeft, clientY - geometry.viewportTop, geometry));
   }
 
-  /** 放大图 + 操作条外扩一圈的容错区，避免移动到图标途中 hover 提前结束。 */
+  /** 放大图 + 操作条；不额外外扩，移出该联合区域即开始退出。 */
   function pointInHoverRetention(clientX: number, clientY: number) {
     const geometry = hoverGeometry();
     if (!geometry) return false;
     const x = clientX - geometry.viewportLeft;
     const y = clientY - geometry.viewportTop;
-    const left = Math.min(geometry.left, geometry.actions?.left ?? geometry.left) - HOVER_RETENTION_PAD;
-    const right = Math.max(geometry.right, geometry.actions?.right ?? geometry.right) + HOVER_RETENTION_PAD;
-    const top = Math.min(geometry.top, geometry.actions?.top ?? geometry.top) - HOVER_RETENTION_PAD;
-    const bottom = Math.max(geometry.bottom, geometry.actions?.bottom ?? geometry.bottom) + HOVER_RETENTION_PAD;
+    const left = Math.min(geometry.left, geometry.actions?.left ?? geometry.left);
+    const right = Math.max(geometry.right, geometry.actions?.right ?? geometry.right);
+    const top = Math.min(geometry.top, geometry.actions?.top ?? geometry.top);
+    const bottom = Math.max(geometry.bottom, geometry.actions?.bottom ?? geometry.bottom);
     return x >= left && x <= right && y >= top && y <= bottom;
   }
 
@@ -1951,15 +1956,60 @@ export function DimensionPreview({
     return { cardRect, visualRect, actionsRect };
   }
 
+  /**
+   * 展开平面里所有卡片可见内容的并集外框：
+   * 不使用平面自身 padding / pin 外扩，严格贴合图片区域（卡间空隙属于整体外框内）。
+   */
+  function planeImageRect() {
+    const plane = sceneViewportRef.current;
+    if (!plane) return null;
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    plane.querySelectorAll<HTMLElement>(".stack-plane:not(.closing) .stack-plane-card").forEach((card) => {
+      const cardRect = card.getBoundingClientRect();
+      const image = card.querySelector<HTMLImageElement>("img");
+      const cardId = card.dataset.planeCardId;
+      const rect = image
+        ? imageContentRect(cardRect, image, cardId ? assetById.get(cardId) : undefined)
+        : cardRect;
+      left = Math.min(left, rect.left);
+      top = Math.min(top, rect.top);
+      right = Math.max(right, rect.right);
+      bottom = Math.max(bottom, rect.bottom);
+    });
+    return Number.isFinite(left) ? { left, top, right, bottom } : null;
+  }
+
+  function pointInPlaneImageArea(clientX: number, clientY: number) {
+    const rect = planeImageRect();
+    return Boolean(rect
+      && clientX >= rect.left && clientX <= rect.right
+      && clientY >= rect.top && clientY <= rect.bottom);
+  }
+
+  /**
+   * 平面自身的 hover 保持区只到卡片图片并集；卡片按钮走廊由 pointInPlaneCardCorridor 单独保留。
+   * 指针离开图片区域（例如落进平面 padding）时立即收起平面。
+   */
+  function trackPlaneHoverArea(event: PointerEvent<HTMLDivElement>) {
+    if (planeDrag.current) return false;
+    if (pointInPlaneImageArea(event.clientX, event.clientY)) return false;
+    if (hoveredPlaneCardId && pointInPlaneCardCorridor(hoveredPlaneCardId, event.clientX, event.clientY)) return false;
+    closePlane();
+    return true;
+  }
+
   function planeCardCorridorRect(assetId: string) {
     const geometry = planeCardGeometry(assetId);
     if (!geometry) return null;
     const { visualRect, actionsRect } = geometry;
     return {
-      left: Math.min(visualRect.left, actionsRect?.left ?? visualRect.left) - 8,
-      right: Math.max(visualRect.right, actionsRect?.right ?? visualRect.right) + 8,
-      top: Math.min(visualRect.top, actionsRect?.top ?? visualRect.top) - 8,
-      bottom: Math.max(visualRect.bottom, actionsRect?.bottom ?? visualRect.bottom) + 8,
+      left: Math.min(visualRect.left, actionsRect?.left ?? visualRect.left),
+      right: Math.max(visualRect.right, actionsRect?.right ?? visualRect.right),
+      top: Math.min(visualRect.top, actionsRect?.top ?? visualRect.top),
+      bottom: Math.max(visualRect.bottom, actionsRect?.bottom ?? visualRect.bottom),
     };
   }
 
@@ -2390,7 +2440,7 @@ export function DimensionPreview({
                   variant="solid"
                   active={showHoverDebug}
                   label="调试：显示 hover 保持/触发范围"
-                  title="调试：绿色描边显示 hover 范围。空闲时点线 = 各元素触发区；单图 = 放大内容 + 操作条 + 32px（实线）；堆 = 展开平面（实线）；堆内单图 = 卡片内容 + 放大图 + 按钮（虚线）"
+                  title="调试：绿色描边显示 hover 范围。空闲时点线 = 各元素触发区；单图 = 放大内容 + 操作条（实线）；堆 = 展开平面（实线）；堆内单图 = 卡片内容 + 放大图 + 按钮（虚线）"
                   className="size-[31px]"
                   onClick={() => setShowHoverDebug((active) => !active)}
                 >
@@ -2699,7 +2749,7 @@ export function DimensionPreview({
                     <div className="hover-debug-range hover-debug-range-card hover-debug-range-dashed" style={hoverDebugRects.card} />
                   ) : null}
                   {hoverDebugRects.single ? (
-                    // 单图保持 hover 的实际边界：放大图 + 操作条 + 32px 容错区
+                    // 单图保持 hover 的实际边界：放大图 + 操作条
                     <div className="hover-debug-range hover-debug-range-single" style={hoverDebugRects.single} />
                   ) : null}
                 </div>
@@ -2802,7 +2852,6 @@ export function DimensionPreview({
                 }
                 return (
                   <div
-                    ref={stackPlaneRef}
                     className={`stack-plane mode-${mode} ${isClosing ? "closing" : ""}`}
                     style={{ left, top, width: planeWidthWithPin, height: planeHeight, paddingRight: 28 + PLANE_PIN_OVERHANG }}
                     onPointerDown={(event) => {
@@ -2810,7 +2859,12 @@ export function DimensionPreview({
                       if (event.button === 1 || (event.button === 0 && spaceHeldRef.current)) return;
                       event.stopPropagation();
                     }}
-                    onPointerMove={(event) => { event.stopPropagation(); trackPlaneCardHover(event); movePlaneCardDrag(event); }}
+                    onPointerMove={(event) => {
+                      event.stopPropagation();
+                      if (trackPlaneHoverArea(event)) return;
+                      trackPlaneCardHover(event);
+                      movePlaneCardDrag(event);
+                    }}
                     onPointerUp={(event) => { event.stopPropagation(); void endPlaneCardDrag(event); }}
                     onPointerCancel={(event) => { event.stopPropagation(); void endPlaneCardDrag(event); }}
                   >
