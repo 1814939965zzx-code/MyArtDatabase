@@ -11,6 +11,7 @@
     min-height: 640px;
     display: grid;
     grid-template-columns: 230px minmax(0, 1fr);
+    grid-template-rows: max-content minmax(0, 1fr);
     border: 1px solid var(--color-line);
     background: var(--color-surface);
   }
@@ -28,6 +29,19 @@
   .dimension-pages .preview-layout {
     margin: 0;
     border: 0;
+  }
+
+  /* 顶栏：左侧维度 Page 切换，右侧预览工具栏；专注模式下也保留。 */
+  .preview-header {
+    grid-column: 1 / -1;
+    align-self: start;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 52px;
+    padding: 10px 13px;
+    border-bottom: 1px solid var(--color-line);
   }
 
   /* 专注模式只覆盖页面内容层；抽屉/弹窗/toast 的层级保持不变 */
@@ -1163,7 +1177,7 @@
   @media (max-width: 620px) {
     .preview-layout {
       grid-template-columns: 1fr;
-      grid-template-rows: max-content minmax(0, 1fr);
+      grid-template-rows: max-content max-content minmax(0, 1fr);
       overflow: hidden;
     }
 

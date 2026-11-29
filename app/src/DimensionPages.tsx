@@ -215,17 +215,18 @@ export function DimensionPages({ projectId, assets, page, onPageChange, onReceiv
   }
 
   /** 删除 Page：立即从页签隐藏并切走，5 秒撤销窗口结束后才提交服务端删除。 */
-  function deletePage() {
+  function deletePage(targetId = pageId) {
     if (busy || pendingPageDeletion) return;
-    const target = pages.find((p) => p.id === pageId);
+    const target = pages.find((p) => p.id === targetId);
     if (!target) return;
+    const deletingCurrent = target.id === pageId;
     const index = pages.findIndex((p) => p.id === target.id);
     const remaining = pages.filter((p) => p.id !== target.id);
-    const nextId = remaining[Math.min(index, remaining.length - 1)]?.id || "";
+    const nextId = deletingCurrent ? (remaining[Math.min(index, remaining.length - 1)]?.id || "") : pageId;
     pendingPageIds.current.add(target.id);
     setPages(remaining);
     setEdit(null);
-    switchPage(nextId);
+    if (deletingCurrent) switchPage(nextId);
     const pending = {
       token: `page:${target.id}:${Date.now()}`,
       page: target,
@@ -320,51 +321,45 @@ export function DimensionPages({ projectId, assets, page, onPageChange, onReceiv
       </span>
     ),
     count: p.id === current?.id ? pageAssets.length : p.assetCount,
+    action: !readOnly ? (
+      <IconButton
+        size="sm"
+        label="编辑 Page"
+        title="编辑 Page 名称或删除"
+        className="size-6 bg-surface"
+        onClick={() => {
+          setEditTargetId(p.id);
+          setName(p.name);
+          setEdit("rename");
+        }}
+      >
+        <Pencil size={12} aria-hidden />
+      </IconButton>
+    ) : undefined,
   }));
+
+  const pageSwitcher = (
+    <div className={cn("flex min-w-0 items-center gap-1 overflow-x-auto", busy && "pointer-events-none opacity-60")}>
+      <Tabs variant="underline" ariaLabel="维度 Pages" value={pageId} onChange={switchPage} className="border-b-0" items={tabItems} />
+      {!readOnly ? (
+        <IconButton
+          size="sm"
+          label="新建维度 Page"
+          className="flex-none"
+          onClick={() => {
+            setEditTargetId("");
+            setName(`Page ${pages.length + 1}`);
+            setEdit("create");
+          }}
+        >
+          <Plus size={15} aria-hidden />
+        </IconButton>
+      ) : null}
+    </div>
+  );
 
   return (
     <div className="dimension-pages">
-      <div className="flex flex-col gap-3 border-b border-line px-3 py-2.5 min-[900px]:flex-row min-[900px]:items-center min-[900px]:justify-between">
-        <div className={cn("flex min-w-0 items-center gap-1 overflow-x-auto", busy && "pointer-events-none opacity-60")}>
-          <Tabs variant="underline" ariaLabel="维度 Pages" value={pageId} onChange={switchPage} className="border-b-0" items={tabItems} />
-          {!readOnly ? (
-            <IconButton
-              size="sm"
-              label="新建维度 Page"
-              className="flex-none"
-              onClick={() => {
-                setEditTargetId("");
-                setName(`Page ${pages.length + 1}`);
-                setEdit("create");
-              }}
-            >
-              <Plus size={15} aria-hidden />
-            </IconButton>
-          ) : null}
-        </div>
-        {!readOnly ? (
-          <div className="flex flex-none items-center justify-end gap-1.5">
-            <IconButton
-              variant="solid"
-              size="sm"
-              label="重命名当前 Page"
-              disabled={!current || loading}
-              onClick={() => {
-                if (!current) return;
-                setEditTargetId(current.id);
-                setName(current.name);
-                setEdit("rename");
-              }}
-            >
-              <Pencil size={14} aria-hidden />
-            </IconButton>
-            <IconButton variant="solid" size="sm" label="删除当前 Page" disabled={!current || loading || Boolean(pendingPageDeletion)} onClick={() => deletePage()}>
-              <Trash2 size={14} aria-hidden />
-            </IconButton>
-          </div>
-        ) : null}
-      </div>
-
       {loading ? (
         <div className="flex flex-1 items-center justify-center gap-2 text-md text-muted">
           <Spinner size={20} />
@@ -388,6 +383,7 @@ export function DimensionPages({ projectId, assets, page, onPageChange, onReceiv
           ) : null}
           <DimensionPreview
             key={current.id}
+            pageSwitcher={pageSwitcher}
             dimensions={current.dimensions}
             assets={pageAssets}
             selectedIds={current.selectedIds}
@@ -440,10 +436,22 @@ export function DimensionPages({ projectId, assets, page, onPageChange, onReceiv
           onClose={closePageDialog}
           size="md"
           eyebrow="DIMENSION PAGE"
-          title={edit === "create" ? "新建维度 Page" : "重命名 Page"}
-          description="Page 名称最多 50 个字符；维度与位置仅属于当前 Page。"
+          title={edit === "create" ? "新建维度 Page" : "编辑 Page"}
+          description="Page 名称最多 50 个字符；删除会移除该 Page 的维度与位置。"
           footer={
             <>
+              {edit === "rename" ? (
+                <Button
+                  type="button"
+                  variant="danger"
+                  className="mr-auto"
+                  icon={<Trash2 size={14} aria-hidden />}
+                  disabled={busy}
+                  onClick={() => deletePage(editTargetId || pageId)}
+                >
+                  删除 Page
+                </Button>
+              ) : null}
               <Button type="button" onClick={closePageDialog} disabled={busy}>
                 取消
               </Button>
@@ -453,7 +461,7 @@ export function DimensionPages({ projectId, assets, page, onPageChange, onReceiv
             </>
           }
         >
-          <form id="page-edit-form" className="flex flex-col gap-4" onSubmit={(event) => void savePage(event)}>
+          <form id="page-edit-form" className="flex flex-col gap-4 pb-5" onSubmit={(event) => void savePage(event)}>
             <Field label="Page 名称">
               <Input {...{ "data-autofocus": true }} required maxLength={50} value={name} onChange={(event) => setName(event.target.value)} />
             </Field>

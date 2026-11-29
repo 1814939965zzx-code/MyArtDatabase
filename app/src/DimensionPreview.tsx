@@ -1,7 +1,7 @@
 "use client";
 
 import { Aperture, Box, Bug, Crosshair, Images, Layers, Maximize2, Minimize2, Minus, Pencil, Pin, Plus, RotateCcw, X } from "lucide-react";
-import { CSSProperties, PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, PointerEvent, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState, IconButton, RangeSlider, SyncStatusDot, TagLabel, cn } from "./ui";
 import { PreviewLikeButton } from "./PreviewLikeButton";
 import { useViewportGestures } from "./useViewportGestures";
@@ -265,6 +265,7 @@ export function DimensionPreview({
   onRetrySync,
   readOnly = false,
   undoBridgeRef,
+  pageSwitcher,
 }: {
   dimensions: Dimension[];
   assets: Asset[];
@@ -286,6 +287,8 @@ export function DimensionPreview({
   readOnly?: boolean;
   /** 详情页维度滑杆的撤销登记桥；由父层持有，确保与拖动的撤销历史共用同一个栈。 */
   undoBridgeRef?: { current: DimensionUndoBridge | null };
+  /** 维度 Page 切换器；放在顶栏左侧，和右侧预览工具栏同一行。 */
+  pageSwitcher?: ReactNode;
 }) {
   const [zoom, setZoom] = useState(1);
   const gestureZoomRef = useRef(zoom);
@@ -2381,8 +2384,104 @@ export function DimensionPreview({
     });
   }
 
+  const previewToolbar = (
+    <div className="ml-auto flex flex-none items-center gap-2.5">
+      <div className="flex h-[29px] items-center rounded-md border border-line bg-white">
+        <IconButton size="sm" label="缩小" className="size-[27px] rounded-none border-0" onClick={() => { clearFan(); setZoom((value) => Math.max(.35, value - .1)); }}>
+          <Minus size={14} aria-hidden />
+        </IconButton>
+        <span className="min-w-[42px] text-center text-2xs text-muted">{Math.round(zoom * 100)}%</span>
+        <IconButton size="sm" label="放大" className="size-[27px] rounded-none border-0" onClick={() => { clearFan(); setZoom((value) => Math.min(2.8, value + .1)); }}>
+          <Plus size={14} aria-hidden />
+        </IconButton>
+      </div>
+      <div className="flex h-[29px] items-center gap-1.5 rounded-md border border-line bg-white px-2 text-muted" role="group" aria-label="图片缩放系数" title="图片缩放系数：50%～200%，默认 100%（90px）；图片随视图缩放同比放大/缩小，手动值按设备记住">
+        <Images size={13} aria-hidden />
+        <RangeSlider
+          min={50}
+          max={200}
+          step={5}
+          value={Math.round(assetScale * 100)}
+          onValueChange={(value) => { clearFan(); setAssetScale(value / 100); }}
+          aria-label="图片缩放系数"
+          className="h-1 w-[76px]"
+        />
+        <span className="min-w-[34px] text-center text-2xs">{Math.round(assetScale * 100)}%</span>
+      </div>
+      <IconButton size="sm" variant="solid" label="重置视角" title="重置视角" className="size-[31px]" onClick={resetView}>
+        <RotateCcw size={15} aria-hidden />
+      </IconButton>
+      <IconButton size="sm" variant="solid" label={focusMode ? "退出专注模式" : "专注显示视图"} className="size-[31px]" onClick={toggleFocusMode}>
+        {focusMode ? <Minimize2 size={15} aria-hidden /> : <Maximize2 size={15} aria-hidden />}
+      </IconButton>
+      <IconButton
+        size="sm"
+        variant="solid"
+        active={blurEnabled}
+        label={blurEnabled ? "关闭模糊" : "开启模糊"}
+        title={blurEnabled ? "关闭模糊" : "开启模糊"}
+        className="size-[31px]"
+        onClick={() => setBlurEnabled((active) => !active)}
+      >
+        <Aperture size={15} aria-hidden />
+      </IconButton>
+      <IconButton
+        size="sm"
+        variant="solid"
+        active={stackingEnabled}
+        label={stackingEnabled ? "关闭聚堆" : "开启聚堆"}
+        title={stackingEnabled ? "关闭聚堆：所有素材按真实坐标单张显示" : "开启聚堆：同格素材合并显示"}
+        className="size-[31px]"
+        onClick={() => { clearFan(); setStackingEnabled((active) => !active); }}
+      >
+        <Layers size={15} aria-hidden />
+      </IconButton>
+      {debugEnabled ? (
+        <>
+          <IconButton
+            size="sm"
+            variant="solid"
+            active={showClusterDebug}
+            label="调试：显示聚簇范围"
+            title="调试：显示聚簇范围"
+            className="size-[31px]"
+            onClick={() => setShowClusterDebug((active) => !active)}
+          >
+            <Bug size={15} aria-hidden />
+          </IconButton>
+          <IconButton
+            size="sm"
+            variant="solid"
+            active={showHoverDebug}
+            label="调试：显示 hover 保持/触发范围"
+            title="调试：绿色描边显示 hover 范围。空闲时点线 = 各元素触发区；单图 = 放大内容 + 操作条（实线）；堆 = 展开平面（实线）；堆内单图 = 卡片内容 + 放大图 + 按钮（虚线）"
+            className="size-[31px]"
+            onClick={() => setShowHoverDebug((active) => !active)}
+          >
+            <Crosshair size={15} aria-hidden />
+          </IconButton>
+        </>
+      ) : null}
+      {!readOnly && onAddAsset ? (
+        <Button
+          variant="primary"
+          size="sm"
+          icon={<Plus size={14} aria-hidden />}
+          disabled={addAssetDisabled}
+          onClick={onAddAsset}
+        >
+          添加素材
+        </Button>
+      ) : null}
+    </div>
+  );
+
   return (
     <section className={`preview-layout ${focusMode ? "focus-mode" : ""}`}>
+      <div className="preview-header max-sm:overflow-x-auto">
+        <div className="min-w-0 flex-1">{pageSwitcher}</div>
+        {previewToolbar}
+      </div>
       <aside className="min-h-0 overflow-y-auto border-r border-line p-[17px] max-sm:border-r-0 max-sm:border-b">
         <div className="flex items-start gap-2.5 border-b border-line-soft pb-3.5">
           <Box size={17} aria-hidden className="mt-0.5 flex-none text-muted" />
@@ -2446,97 +2545,6 @@ export function DimensionPreview({
         </div>
       </aside>
       <div className="preview-workspace">
-        <div className="flex min-h-[52px] items-center gap-2.5 border-b border-line px-[13px] py-2.5 max-sm:overflow-x-auto">
-          <div className="ml-auto flex flex-none items-center gap-2.5">
-            <div className="flex h-[29px] items-center rounded-md border border-line bg-white">
-              <IconButton size="sm" label="缩小" className="size-[27px] rounded-none border-0" onClick={() => { clearFan(); setZoom((value) => Math.max(.35, value - .1)); }}>
-                <Minus size={14} aria-hidden />
-              </IconButton>
-              <span className="min-w-[42px] text-center text-2xs text-muted">{Math.round(zoom * 100)}%</span>
-              <IconButton size="sm" label="放大" className="size-[27px] rounded-none border-0" onClick={() => { clearFan(); setZoom((value) => Math.min(2.8, value + .1)); }}>
-                <Plus size={14} aria-hidden />
-              </IconButton>
-            </div>
-            <div className="flex h-[29px] items-center gap-1.5 rounded-md border border-line bg-white px-2 text-muted" role="group" aria-label="图片缩放系数" title="图片缩放系数：50%～200%，默认 100%（90px）；图片随视图缩放同比放大/缩小，手动值按设备记住">
-              <Images size={13} aria-hidden />
-              <RangeSlider
-                min={50}
-                max={200}
-                step={5}
-                value={Math.round(assetScale * 100)}
-                onValueChange={(value) => { clearFan(); setAssetScale(value / 100); }}
-                aria-label="图片缩放系数"
-                className="h-1 w-[76px]"
-              />
-              <span className="min-w-[34px] text-center text-2xs">{Math.round(assetScale * 100)}%</span>
-            </div>
-            <IconButton size="sm" variant="solid" label="重置视角" title="重置视角" className="size-[31px]" onClick={resetView}>
-              <RotateCcw size={15} aria-hidden />
-            </IconButton>
-            <IconButton size="sm" variant="solid" label={focusMode ? "退出专注模式" : "专注显示视图"} className="size-[31px]" onClick={toggleFocusMode}>
-              {focusMode ? <Minimize2 size={15} aria-hidden /> : <Maximize2 size={15} aria-hidden />}
-            </IconButton>
-            <IconButton
-              size="sm"
-              variant="solid"
-              active={blurEnabled}
-              label={blurEnabled ? "关闭模糊" : "开启模糊"}
-              title={blurEnabled ? "关闭模糊" : "开启模糊"}
-              className="size-[31px]"
-              onClick={() => setBlurEnabled((active) => !active)}
-            >
-              <Aperture size={15} aria-hidden />
-            </IconButton>
-            <IconButton
-              size="sm"
-              variant="solid"
-              active={stackingEnabled}
-              label={stackingEnabled ? "关闭聚堆" : "开启聚堆"}
-              title={stackingEnabled ? "关闭聚堆：所有素材按真实坐标单张显示" : "开启聚堆：同格素材合并显示"}
-              className="size-[31px]"
-              onClick={() => { clearFan(); setStackingEnabled((active) => !active); }}
-            >
-              <Layers size={15} aria-hidden />
-            </IconButton>
-            {debugEnabled ? (
-              <>
-                <IconButton
-                  size="sm"
-                  variant="solid"
-                  active={showClusterDebug}
-                  label="调试：显示聚簇范围"
-                  title="调试：显示聚簇范围"
-                  className="size-[31px]"
-                  onClick={() => setShowClusterDebug((active) => !active)}
-                >
-                  <Bug size={15} aria-hidden />
-                </IconButton>
-                <IconButton
-                  size="sm"
-                  variant="solid"
-                  active={showHoverDebug}
-                  label="调试：显示 hover 保持/触发范围"
-                  title="调试：绿色描边显示 hover 范围。空闲时点线 = 各元素触发区；单图 = 放大内容 + 操作条（实线）；堆 = 展开平面（实线）；堆内单图 = 卡片内容 + 放大图 + 按钮（虚线）"
-                  className="size-[31px]"
-                  onClick={() => setShowHoverDebug((active) => !active)}
-                >
-                  <Crosshair size={15} aria-hidden />
-                </IconButton>
-              </>
-            ) : null}
-            {!readOnly && onAddAsset ? (
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<Plus size={14} aria-hidden />}
-                disabled={addAssetDisabled}
-                onClick={onAddAsset}
-              >
-                添加素材
-              </Button>
-            ) : null}
-          </div>
-        </div>
         {mode ? (
           <div className={`dimension-scene mode-${mode} ${cameraMoving ? "camera-moving" : ""} ${viewPanning ? "view-panning" : ""} ${draggingAssetId ? "asset-dragging" : ""} ${hoveredAssetId ? "asset-hovered" : ""} ${planeCluster ? "stack-hovered" : ""} ${hoverFocusActive ? "hover-focus" : ""} ${modeTransitioning ? "mode-transitioning" : ""} ${octantTransitioning ? "octant-transitioning" : ""} ${isOctantIsolated ? "octant-isolated" : ""} ${spaceHeld ? "space-held" : ""}`}>
             <div
