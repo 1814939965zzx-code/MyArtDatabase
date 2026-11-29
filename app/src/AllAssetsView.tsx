@@ -325,8 +325,10 @@ export function AllAssetsView({
   async function verifyHashes() {
     setHashVerifyBusy(true);
     try {
-      const data = await request<{ checked: number; matched: number; updated: number; missing: number }>("/api/assets/verify-hashes", { method: "POST" });
+      const data = await request<{ checked: number; matched: number; updated: number; skipped: number; missing: number; trash: number }>("/api/assets/verify-hashes", { method: "POST" });
       const parts = [`检查 ${data.checked} 个`, `匹配 ${data.matched} 个`, `更新 ${data.updated} 个`];
+      if (data.trash) parts.push(`含回收站 ${data.trash} 个`);
+      if (data.skipped) parts.push(`跳过已变更 ${data.skipped} 个`);
       if (data.missing) parts.push(`缺失 ${data.missing} 个`);
       onMessage(`素材哈希校验完成：${parts.join("，")}`);
       await onRefresh();

@@ -1127,6 +1127,23 @@ const avifAsset = (await avifUp.json()).asset;
 const avifThumb = await fetch(`${base}/api/media?id=${avifAsset.id}&variant=thumbnail`);
 assert.equal(avifThumb.status, 200, "AVIF 缩略图应 200");
 assert.equal((await sharp(Buffer.from(await avifThumb.arrayBuffer())).metadata()).format, "webp", "AVIF 缩略图应为 WebP");
+
+// 16c) 哈希校验覆盖回收站：软删除素材仍有磁盘文件，也必须修正过期哈希
+{
+  const trashHashDb = new DatabaseSync(path.join(tmp, "app.db"));
+  const gifRow = trashHashDb.prepare("SELECT storage_key AS storageKey FROM assets WHERE id = ?").get(gifAsset.id);
+  const gifActual = createHash("sha256").update(await readFile(path.join(process.env.STORE_ROOT, "blobs", gifRow.storageKey))).digest("hex");
+  await fetch(`${base}/api/assets?id=${gifAsset.id}`, { method: "DELETE" });
+  trashHashDb.prepare("UPDATE assets SET sha256 = ? WHERE id = ?").run("f".repeat(64), gifAsset.id);
+  trashHashDb.close();
+  const trashVerify = await json(await fetch(`${base}/api/assets/verify-hashes`, { method: "POST" }));
+  assert.ok(trashVerify.trash >= 1, "校验应包含回收站素材");
+  const trashDb = new DatabaseSync(path.join(tmp, "app.db"));
+  const trashRow = trashDb.prepare("SELECT sha256, deleted_at AS deletedAt FROM assets WHERE id = ?").get(gifAsset.id);
+  trashDb.close();
+  assert.equal(trashRow.sha256, gifActual, "回收站素材哈希也应被修正");
+  assert.ok(trashRow.deletedAt, "校验不得恢复回收站素材");
+}
 const avifOrig = await fetch(`${base}/api/media?id=${avifAsset.id}`);
 assert.equal(avifOrig.status, 200);
 assert.match(avifOrig.headers.get("content-type") || "", /image\/avif/, "AVIF 原图 content-type 应正确");

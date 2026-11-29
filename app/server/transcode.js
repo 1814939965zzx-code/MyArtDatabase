@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { closeSync, openSync, readFileSync } from "node:fs";
 import { mkdir, rm, stat } from "node:fs/promises";
 import ffmpegPath from "ffmpeg-static";
+import { withMediaWrite } from "./media-maintenance.js";
 
 /**
  * 视频转码队列：上传/替换视频后异步把原文件统一压为低码率 H.264 MP4。
@@ -123,10 +124,12 @@ async function runJob({ db, store, assetId }) {
     setProgress(92);
 
     const probe = await probeVideo(videoTemp, logPath);
-    const committed = await store.commitVideo({ id: asset.storageKey, videoTempPath: videoTemp, thumbTempPath: thumbTemp });
-    db.prepare(
-      "UPDATE assets SET transcode_status = 'ready', duration = ?, width = ?, height = ?, file_size = ?, mime_type = ?, thumbnail_key = ?, transcode_progress = 100, sha256 = ?, transcoded_sha256 = ?, source_sha256 = COALESCE(source_sha256, sha256) WHERE id = ?",
-    ).run(probe.durationMs, probe.width, probe.height, committed.size, committed.mimeType, asset.storageKey, committed.sha256, committed.sha256, assetId);
+    await withMediaWrite(async () => {
+      const committed = await store.commitVideo({ id: asset.storageKey, videoTempPath: videoTemp, thumbTempPath: thumbTemp });
+      db.prepare(
+        "UPDATE assets SET transcode_status = 'ready', duration = ?, width = ?, height = ?, file_size = ?, mime_type = ?, thumbnail_key = ?, transcode_progress = 100, sha256 = ?, transcoded_sha256 = ?, source_sha256 = COALESCE(source_sha256, sha256) WHERE id = ?",
+      ).run(probe.durationMs, probe.width, probe.height, committed.size, committed.mimeType, asset.storageKey, committed.sha256, committed.sha256, assetId);
+    });
   } catch (error) {
     // 失败必须保留原文件：只清理临时目录，数据库回置 failed。
     db.prepare("UPDATE assets SET transcode_status = 'failed', transcode_progress = 0 WHERE id = ?").run(assetId);

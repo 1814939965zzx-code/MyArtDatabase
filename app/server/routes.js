@@ -26,6 +26,7 @@ import {
 import { AiError, listAiModels, readAiConfigDetails, saveAiConfig, suggestTagsForUpload, tagAssetWithAi, testAiConnection } from "./ai.js";
 import { findTagByName, listTags, mergeTags, replaceAssetTags } from "./tags.js";
 import { enqueueVideoTranscode } from "./transcode.js";
+import { withHashVerification, withMediaWrite } from "./media-maintenance.js";
 import { createPreviewPage, handlePreviewPages } from "./preview-pages.js";
 
 const IMAGE_TYPES = new Set([
@@ -347,16 +348,21 @@ async function verifyAssetHashes(ctx) {
   const { db, store } = ctx;
   const rows = db.prepare(`SELECT id, name, storage_key AS storageKey, sha256,
     source_sha256 AS sourceSha256, transcoded_sha256 AS transcodedSha256,
-    file_size AS fileSize, mime_type AS mimeType, transcode_status AS transcodeStatus
-    FROM assets WHERE deleted_at IS NULL ORDER BY created_at`).all();
+    file_size AS fileSize, mime_type AS mimeType, transcode_status AS transcodeStatus,
+    deleted_at AS deletedAt
+    FROM assets ORDER BY created_at`).all();
   let checked = 0;
   let matched = 0;
   let updated = 0;
+  let skipped = 0;
   let missing = 0;
+  let trash = 0;
   const details = [];
-  const update = db.prepare("UPDATE assets SET sha256 = ?, source_sha256 = ?, transcoded_sha256 = ?, file_size = ? WHERE id = ?");
+  const update = db.prepare(`UPDATE assets SET sha256 = ?, source_sha256 = ?, transcoded_sha256 = ?, file_size = ?
+    WHERE id = ? AND storage_key IS ? AND sha256 IS ? AND source_sha256 IS ? AND transcoded_sha256 IS ? AND file_size IS ? AND transcode_status IS ? AND deleted_at IS ?`);
 
   for (const row of rows) {
+    if (row.deletedAt) trash += 1;
     if (!row.storageKey) {
       missing += 1;
       if (details.length < 100) details.push({ id: row.id, name: row.name, reason: "missing_storage_key" });
@@ -396,14 +402,20 @@ async function verifyAssetHashes(ctx) {
       matched += 1;
       continue;
     }
-    update.run(actual, source, transcoded, size, row.id);
+    // 锁内读取后仍可能被外部改动（例如删除/恢复）；写回前按快照做条件更新，避免覆盖新记录。
+    const result = update.run(actual, source, transcoded, size, row.id, row.storageKey, row.sha256, row.sourceSha256, row.transcodedSha256, row.fileSize, row.transcodeStatus, row.deletedAt);
+    if (!result.changes) {
+      skipped += 1;
+      if (details.length < 100) details.push({ id: row.id, name: row.name, reason: "record_changed" });
+      continue;
+    }
     updated += 1;
     if (details.length < 100) {
       details.push({ id: row.id, name: row.name, oldSha, sha256: actual, sourceSha256: source, transcodedSha256: transcoded });
     }
   }
 
-  return Response.json({ checked, matched, updated, missing, details });
+  return Response.json({ checked, matched, updated, skipped, missing, trash, details });
 }
 
 async function upload(request, { db, store, user }) {
@@ -1683,11 +1695,15 @@ export async function handleApi(request, ctx) {
     if (pathname === "/api/assets/verify-hashes" && method === "POST") {
       const denied = requireAdmin(ctx);
       if (denied) return denied;
-      return await verifyAssetHashes(ctx);
+      const result = await withHashVerification(() => verifyAssetHashes(ctx));
+      return result ?? Response.json({ error: "已有哈希校验正在运行，请稍后再试" }, { status: 409 });
     }
     if (pathname === "/api/assets/restore" && method === "POST") return await restoreAsset(request, ctx);
     if (pathname === "/api/assets/retranscode" && method === "POST") return await retranscodeAsset(request, ctx);
-    if (pathname === "/api/assets/image" && method === "POST") return await replaceAssetMedia(request, ctx);
+    if (pathname === "/api/assets/image" && method === "POST") {
+      const result = await withMediaWrite(() => replaceAssetMedia(request, ctx), { rejectIfVerifying: true });
+      return result ?? Response.json({ error: "哈希校验进行中，暂不能替换素材" }, { status: 409 });
+    }
     if (pathname === "/api/assets/ai-tags" && method === "POST") return await aiTagAsset(request, ctx);
     if (pathname === "/api/assets" && method === "PATCH") return await updateAsset(request, ctx);
     if (pathname === "/api/assets" && method === "DELETE") return await deleteAsset(request, ctx);
