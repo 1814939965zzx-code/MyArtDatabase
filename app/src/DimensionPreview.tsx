@@ -372,7 +372,7 @@ export function DimensionPreview({
   const [draggingPlaneAssetId, setDraggingPlaneAssetId] = useState<string | null>(null);
   const [dropTargetClusterKey, setDropTargetClusterKey] = useState<string | null>(null);
   const planeClusterRef = useRef<Cluster | null>(null);
-  const planeDrag = useRef<{ pointerId: number; assetId: string; startX: number; startY: number; startValues: Record<string, number>; moved: boolean } | null>(null);
+  const planeDrag = useRef<{ pointerId: number; assetId: string; startX: number; startY: number; startValues: Record<string, number>; startLocalZ: number; grabOffsetX: number; grabOffsetY: number; moved: boolean } | null>(null);
   const planeDragJustMoved = useRef(false);
   const planeCloseTimer = useRef<number | null>(null);
   // ---- 撤销 / 平移手势状态 ----
@@ -2127,16 +2127,24 @@ export function DimensionPreview({
     event.currentTarget.setPointerCapture(event.pointerId);
     planeDragJustMoved.current = false;
     const currentValues = { ...member.dimensionValues, ...overrides[member.id] };
+    const plane = scenePlaneRef.current;
+    if (!plane || !selected.length) return;
+    const cardRect = event.currentTarget.getBoundingClientRect();
+    const cardCenter = unprojectPointerToPlane(cardRect.left + cardRect.width / 2, cardRect.top + cardRect.height / 2, 0);
+    const pointer = unprojectPointerToPlane(event.clientX, event.clientY, 0);
+    // 以平面卡片中心为抓取点：拖动时真实素材始终保持在鼠标同一相对位置
     planeDrag.current = {
       pointerId: event.pointerId,
       assetId: member.id,
       startX: event.clientX,
       startY: event.clientY,
       startValues: currentValues,
+      startLocalZ: 0,
+      grabOffsetX: (cardCenter?.x ?? 0) - (pointer?.x ?? 0),
+      grabOffsetY: (cardCenter?.y ?? 0) - (pointer?.y ?? 0),
       moved: false,
     };
     dragValues.current = currentValues;
-    setDraggingPlaneAssetId(member.id);
   }
 
   function movePlaneCardDrag(event: PointerEvent<HTMLDivElement>) {
@@ -2146,16 +2154,19 @@ export function DimensionPreview({
     event.stopPropagation();
     const dx = event.clientX - active.startX;
     const dy = event.clientY - active.startY;
-    if (Math.hypot(dx, dy) > 3) active.moved = true;
-    const planeSize = sceneSize || scenePlaneRef.current?.offsetWidth || 0;
-    if (!planeSize || !selected.length) return;
-    const valuePerPx = 1000 / (planeSize * zoom);
+    if (!active.moved && Math.hypot(dx, dy) > 3) active.moved = true;
+    if (!active.moved) return;
+    const plane = scenePlaneRef.current;
+    if (!plane || !selected.length) return;
+    const pointer = unprojectPointerToPlane(event.clientX, event.clientY, active.startLocalZ);
+    if (!pointer) return;
+    const localX = pointer.x + active.grabOffsetX;
+    const localY = pointer.y + active.grabOffsetY;
     const next = { ...active.startValues };
-    next[selected[0].id] = clampValue((active.startValues[selected[0].id] ?? 500) + dx * valuePerPx);
-    if (mode === 2) {
-      next[selected[1].id] = clampValue((active.startValues[selected[1].id] ?? 500) - dy * valuePerPx);
-    }
+    next[selected[0].id] = clampValue((localX / plane.offsetWidth + .5) * 1000);
+    if (mode >= 2) next[selected[1].id] = clampValue((.5 - localY / plane.offsetHeight) * 1000);
     dragValues.current = next;
+    setDraggingPlaneAssetId(active.assetId);
     setOverrides((current) => ({ ...current, [active.assetId]: next }));
     setDropTargetClusterKey(computeDropTarget(next));
   }
@@ -2170,13 +2181,15 @@ export function DimensionPreview({
     setDraggingPlaneAssetId(null);
     setDropTargetClusterKey(null);
     if (!active.moved) return;
+    const startSnapped = snapSelectedValues(active.startValues);
+    const targetSnapped = snapSelectedValues(dragValues.current);
     const changedValues = Object.fromEntries(
       selected
-        .map((dimension) => [dimension.id, dragValues.current[dimension.id] ?? 500] as const)
-        .filter(([id, value]) => value !== (active.startValues[id] ?? 500)),
+        .map((dimension) => [dimension.id, targetSnapped[dimension.id] ?? 500] as const)
+        .filter(([id, value]) => value !== (startSnapped[id] ?? 500)),
     );
     if (Object.keys(changedValues).length) {
-      pushDimensionUndo(active.assetId, active.startValues);
+      pushDimensionUndo(active.assetId, active.startValues, Object.keys(changedValues));
       // 乐观值已在父组件的 previewPage 里：入队后立即清掉临时覆盖，不再等网络回来。
       void onUpdateAssetDimensions(active.assetId, changedValues);
     }
