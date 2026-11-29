@@ -35,9 +35,9 @@ transcode.js[MP7M]: F:视频转码队列：单并发 ffmpeg 转码为低码率 H
 ===C:/Apps/MyArtDatabase-main/app/src/===
 AccountSettingsModal.tsx[AU4T]: F:账号设置弹窗：修改显示名与密码，改密码需验证当前密码 | R:code:app/src/api.ts,code:app/src/AuthGate.tsx,code:app/src/components/account/AccountSettingsFields.tsx | A:AccountSettingsModal | S:改密码成功后其他会话失效；密码框可切换明文且不抢输入焦点；游客不显示该入口
 AiConfigModal.tsx[AA5M]: F:AI 服务配置弹窗：保存接口地址、key 与模型名，测试连接并列出可用模型 | R:code:app/src/api.ts,code:app/server/ai.js | A:AiConfigModal,AiConfigStatus | S:key 只显示尾号掩码；入口仅管理员可见，服务端同时校验
-AllAssetsView.tsx[AU7L]: F:全局素材网格筛选、详情切换、Metadata保存、图片替换及项目分配 | R:code:app/src/AssetMetadataEditor.tsx,code:app/src/AssetImageReplacement.tsx,code:app/src/components/library/AssetCardWidthControl.tsx,code:app/src/components/library/AssetDetailInfoTrigger.tsx | A:AllAssetsView | S:详情按打开时筛选顺序切换，切换和关闭前保存，失败保持打开；卡宽240～400共用偏好；游客隐藏写入口；处理中视频轮询
+AllAssetsView.tsx[AU7L]: F:全局素材网格筛选、详情切换、Metadata保存、图片替换及项目分配 | R:code:app/src/AssetMetadataEditor.tsx,code:app/src/AssetImageReplacement.tsx,code:app/src/components/library/AssetCardWidthControl.tsx,code:app/src/components/library/AssetDetailInfoTrigger.tsx | A:AllAssetsView | S:详情按打开时筛选顺序切换，切换和关闭前保存，失败保持打开；卡宽240～400共用偏好；游客隐藏写入口；处理中视频轮询；项目分配Shift点击按列表区间增/减，跳过已引用项目
 AnnouncementModal.tsx[AU4S]: F:按 login 或 global scope 编辑独立公告内容与开关 | R:code:app/src/components/account/AnnouncementFields.tsx,code:app/src/api.ts | A:AnnouncementModal,AnnouncementScope | S:关闭开关保留内容；两种 scope 独立请求与保存，单份上限2000字符
-ArtDatabaseApp.tsx[AB9L]: F:编排项目归档导航、素材库、维度Page、自由画板、详情、公告与账号流程 | R:code:app/src/DimensionPages.tsx,code:app/src/BoardView.tsx,code:app/src/AllAssetsView.tsx,code:app/src/sync/dimensionSync.ts,code:app/src/components/library/ImportFromLibraryModal.tsx | A:ArtDatabaseApp | S:进入项目默认维度预览；游客隐藏写入口并跳过坐标草稿；详情切换或关闭先保存；维度入口显示Page维度；永久删除等5秒后提交，可撤销；项目批量移除仅解除引用；全局公告关闭按版本缓存，Esc先浮层后专注；项目工作区注入 project-active 的 18/14px gutter，素材页与空态跟随该变量；项目素材页无标题，分类页签左、批量选择/标签管理/卡宽右，选择态同排；详情维度滑杆保存记录 before 并推入预览撤销栈，切换/关闭清空草稿
+ArtDatabaseApp.tsx[AB9L]: F:编排项目归档导航、素材库、维度Page、自由画板、详情、公告与账号流程 | R:code:app/src/DimensionPages.tsx,code:app/src/BoardView.tsx,code:app/src/AllAssetsView.tsx,code:app/src/sync/dimensionSync.ts,code:app/src/components/library/ImportFromLibraryModal.tsx | A:ArtDatabaseApp | S:进入项目默认维度预览；游客隐藏写入口并跳过坐标草稿；详情切换或关闭先保存；维度入口显示Page维度；永久删除等5秒后提交，可撤销；项目批量移除仅解除引用；全局公告关闭按版本缓存，Esc先浮层后专注；项目工作区注入 project-active 的 18/14px gutter，素材页与空态跟随该变量；项目素材页无标题，分类页签左、批量选择/标签管理/卡宽右，选择态同排；项目素材批量选择Shift按筛选区间增/减；详情维度滑杆保存记录 before 并推入预览撤销栈，切换/关闭清空草稿
 AssetImageReplacement.tsx[AU6M]: F:素材图片替换组件：展示新旧图对比，支持 Ctrl/Command+Z 撤销待替换候选 | R:code:app/src/api.ts,code:app/src/assetMedia.ts,code:app/src/AssetMetadataEditor.tsx | A:AssetImageReplacement | S:确认后才上传替换；替换不改素材 ID、Metadata、项目引用与创建时间；游客只读时不渲染该组件
 AssetMetadataEditor.tsx[AU7M]: F:素材详情编辑器：名称、标签、描述、来源链接与备注，提供自动保存与只读展示 | R:code:app/src/api.ts,code:app/src/AssetImageReplacement.tsx,code:app/src/AllAssetsView.tsx,code:app/src/ArtDatabaseApp.tsx | A:AssetMetadataEditor,AssetMetadataEditorHandle,AssetMetadataUpdate | S:关闭、遮罩与 Esc 都先自动保存，失败保持打开；标签删除即时生效、关闭时统一结算；来源链接只接受 http/https；游客只读时禁用输入并隐藏标签增删、AI 打标与来源编辑
 AuthGate.tsx[EI9S]: F:登录与首次管理员创建、游客进入、会话加载及401过期回跳 | R:code:app/src/ArtDatabaseApp.tsx,code:app/src/api.ts,code:app/src/components/auth/AuthCard.tsx | A:AuthGate,SessionUser | S:未初始化时仅展示管理员设置；登录页公告读取 login scope，不能用站内 global 替代；401 清会话触发重新登录
@@ -50,7 +50,7 @@ DimensionPreview.tsx[AB9L]: F:一至三维预览、网格格心吸附、扇形�
 HomeView.tsx[AU6T]: F:主页项目网格与空态，转发进入、新建、重命名、归档和删除操作 | R:code:app/src/components/home/ProjectCard.tsx,code:app/src/ArtDatabaseApp.tsx | A:HomeView,HomeProject | S:游客隐藏新建及卡片写入口；项目过滤由父层完成
 PasswordInput.tsx[CS5T]: F:兼容入口：从 ui/PasswordInput 转出密码输入组件 | R:code:app/src/ui/PasswordInput.tsx | A:PasswordInput | S:仅做 re-export，避免一次性改动调用点；实际行为在 ui/PasswordInput
 TagFilterBar.tsx[AU6T]: F:素材标签多选筛选条，默认两行、可展开收起且已选项排最前 | R:code:app/src/TagManager.tsx | A:TagFilterBar | S:选中多个标签按 OR 组合，并与关键词按 AND 组合
-TagManager.tsx[AB7L]: F:标签搜索、重命名、合并素材预览、延迟删除和未使用清理，提供管理员 AI 配置入口 | R:code:app/src/api.ts,code:app/src/AiConfigModal.tsx | A:TagManager,TagEntry | S:项目模式仅重命名和删除，但仍全局生效；删除立即隐藏并延迟5秒提交，关面板也兑现；重命名撞名等价合并
+TagManager.tsx[AB7L]: F:标签搜索、重命名、合并素材预览、延迟删除和未使用清理，提供管理员 AI 配置入口 | R:code:app/src/api.ts,code:app/src/AiConfigModal.tsx | A:TagManager,TagEntry | S:项目模式仅重命名和删除，但仍全局生效；删除立即隐藏并延迟5秒提交，关面板也兑现；重命名撞名等价合并；合并模式Shift按筛选区间增/减，保留标签被移出时清空
 TokenSettingsModal.tsx[AI6M]: F:插件令牌面板：生成、吊销、复制令牌，并给出浏览器扩展说明与下载入口 | R:code:app/src/api.ts | A:TokenSettingsModal | S:令牌明文只在生成时返回一次，数据库仅存哈希；列表展示创建与最后使用时间；游客入口隐藏
 TrashView.tsx[AD6S]: F:回收站筛选、单项和批量恢复及永久删除入口 | R:code:app/src/components/library/AssetCard.tsx,code:app/src/ArtDatabaseApp.tsx | A:TrashView,TrashedAsset | S:全选仅作用于筛选结果，批量操作包含仍选中的隐藏项；失效选中随素材刷新清理；实际恢复和删除由父层执行
 UploadModal.tsx[AU8M]: F:上传弹窗：文件/拖拽/粘贴、进度百分比、重复检测与上传前 Metadata 编辑 | R:code:app/src/api.ts,code:app/src/assetMedia.ts,code:app/src/ArtDatabaseApp.tsx | A:UploadModal | S:一次只传一张，取消不创建记录；上传前 AI 打标不落库；视频不显示 AI 打标入口
@@ -69,6 +69,7 @@ ArchivedProjectsView.tsx[AU5S]: F:已归档项目卡片列表，提供恢复与�
 layoutPreferences.ts[CU6T]: F:素材卡片宽度边界、钳制及localStorage偏好读写 | R:code:app/src/components/library/AssetCardWidthControl.tsx | A:ASSET_CARD_WIDTH_MIN,ASSET_CARD_WIDTH_MAX,ASSET_CARD_WIDTH_DEFAULT,clampAssetCardWidth,readAssetCardWidth,writeAssetCardWidth | S:240～400整数、默认400；全局和项目共用v1键；非法数或存储失败回退，不影响本次布局
 previewScale.ts[CU6T]: F:预览图片缩放范围、默认100%与本地手动偏好迁移 | R:code:app/src/DimensionPreview.tsx | A:PREVIEW_SCALE_MIN,PREVIEW_SCALE_MAX,PREVIEW_SCALE_DEFAULT,parsePreviewScale,readPreviewScale,writePreviewScale | S:默认100%且不再按视口分档；v3纯数值优先，旧v2 auto回1 manual保留，v1合法值保留；范围50～200并按设备记住
 PreviewLikeButton.tsx[AU6S]: F:预览hover菜单的单击喜欢、长按五心条、滑动提交及键盘评分 | R:code:app/src/DimensionPreview.tsx,code:app/src/ui/IconButton.tsx,code:app/src/styles/modules/preview-scene.css | A:PreviewLikeButton | S:400ms长按，移动超8px取消短按；捕获指针，松手才提交，越界或Esc取消；portal避开卡片变换；抑制后续click防重复；卸载清理计时器
+rangeSelection.ts[CG4T]: F:提供有序 id 列表的 Shift 闭区间选择辅助 | R:code:app/src/ArtDatabaseApp.tsx,code:app/src/AllAssetsView.tsx,code:app/src/TagManager.tsx,code:app/src/components/library/ImportFromLibraryModal.tsx | A:rangeBetweenIds | S:任一id不在当前列表返回null；闭区间含两端；只算区间，不过滤禁用/已选项
 
 ===C:/Apps/MyArtDatabase-main/app/test/===
 api-smoke.mjs[TQ8L]: F:真实HTTP服务的账号、项目归档、素材、标签、画板、公告和视频端到端测试 | R:code:app/server/index.js,code:app/server/routes.js,code:app/server/db.js | A:npm test | S:使用临时库和媒体目录并显式SEED_DEMO=1；游客写断言403；公告双scope隔离；AI用本地mock，视频依赖ffmpeg生成样本
@@ -79,6 +80,7 @@ sync-merge.test.mjs[TQ6T]: F:本地优先合并单元测试：元素、Frame 与
 sync-outbox.test.mjs[TQ6S]: F:待上传队列单元测试：同键去重、批量提交、失败重试与草稿 | R:code:app/src/sync/outbox.ts | A:node --test | S:用最小 window/localStorage 桩在 Node 运行；不依赖真实网络
 announcement-scopes.test.mjs[TC5T]: F:验证公告旧键迁移、登录与全局scope隔离及重开幂等 | R:code:app/server/db.js | A:node --test | S:临时SQLite模拟旧库；旧内容和时间只迁login，global不继承；finally清理临时目录
 preview-scale.test.mjs[TC5T]: F:图片缩放默认100%、v3/v2/v1偏好迁移与范围测试 | R:code:app/src/previewScale.ts | A:node --test | S:覆盖无偏好与旧auto回100、manual保留、非法回落100、50～200夹取；不依赖DOM
+range-selection.test.mjs[TG4T]: F:Shift 区间选择辅助的双向、同点和缺失边界测试 | R:code:app/src/rangeSelection.ts | A:node --test | S:覆盖双向闭区间、anchor=target、缺失anchor/target；不依赖DOM
 
 ===C:/Apps/MyArtDatabase-main/extension/===
 README.md[SE5T]: F:浏览器采集扩展安装、令牌配置、使用流程、兼容范围及回归命令 | R:code:extension/manifest.json,code:extension/background.js,code:requirements/EXTENSION.md | A:node --test extension/test/instagram-capture.test.mjs | S:zip需解压后开发者模式加载；更新后重载扩展并刷新网页；Instagram仅保存右键项，失败不跨项回退
@@ -92,7 +94,7 @@ instagram.css[IU5T]: F:取消Instagram图片透明覆盖层的inset以恢复原�
 
 ===C:/Apps/MyArtDatabase-main/requirements/===
 CHANGELOG.md[SG6M]: F:按日期倒序保存产品需求变更摘要与关联说明 | R:code:requirements/CURRENT.md,code:AGENTS.md | A:- | S:只增摘要，不写实现测试日志；当前规则以CURRENT为准，完整决策留archive
-CURRENT.md[SG9M]: F:团队素材库当前产品规则、核心模型、有效交互及待办的权威入口 | R:code:AGENTS.md,code:aoci.code.txt | A:- | S:素材全局共享、项目只引用，Page维度值及pin评分独立；Like五心只在hover菜单显示，高分优先、同分最近评分优先，展开期间冻结位置；游客只读；静止素材含单图/pin统一吸附格心，拖动自由松手吸附；hover按图片自然比例，堆只测封面，保持区到图片+按钮；详情滑杆修改也进入同一撤销栈；顶栏左侧Page切换、右侧预览工具栏，页签悬浮编辑并在弹窗内改名/删除；添加素材支持Shift连续多选；项目素材页无标题，分类页签左、批量/标签/卡宽右；图片缩放默认100%，无自动挡位；拖动单图/堆内卡片显示目标格方形落点；堆卡从卡片中心抓起，超过3px隐藏源卡，松手吸附格心；复制项目仍待办
+CURRENT.md[SG9M]: F:团队素材库当前产品规则、核心模型、有效交互及待办的权威入口 | R:code:AGENTS.md,code:aoci.code.txt | A:- | S:素材全局共享、项目只引用，Page维度值及pin评分独立；Like五心只在hover菜单显示，高分优先、同分最近评分优先，展开期间冻结位置；游客只读；静止素材含单图/pin统一吸附格心，拖动自由松手吸附；hover按图片自然比例，堆只测封面，保持区到图片+按钮；详情滑杆修改也进入同一撤销栈；顶栏左侧Page切换、右侧预览工具栏，页签悬浮编辑并在弹窗内改名/删除；所有列表/网格多选支持Shift区间，跳过不可选项；项目素材页无标题，页签左、批量/标签/卡宽/添加素材右；图片缩放默认100%，无自动挡位；拖动单图/堆内卡片显示目标格方形落点；堆卡从卡片中心抓起，超过3px隐藏源卡，松手吸附格心；复制项目仍待办
 EXTENSION.md[SE6T]: F:浏览器采集扩展的需求确认书：产品定位、用户流程、面板字段、认证方式与采集边界 | R:code:extension/background.js,code:extension/content.js,code:app/server/auth.js,code:requirements/CURRENT.md | A:- | S:只写产品行为与边界；接口契约、清单权限、消息协议与表结构以 AOCI 为准
 
 ===C:/Apps/MyArtDatabase-main/requirements/archive/===
@@ -156,9 +158,9 @@ UserMenu.tsx[AU6S]: F:顶部用户身份与按角色展示的账号、令牌、�
 AnnouncementBanner.tsx[AU4T]: F:顶栏下的全局公告条，显示多行内容及可选编辑和关闭按钮 | R:code:app/src/ArtDatabaseApp.tsx | A:AnnouncementBanner | S:关闭状态由父层持久化；组件本身不请求或保存公告
 
 ===C:/Apps/MyArtDatabase-main/app/src/components/library/===
-AssetCard.tsx[CU7S]: F:素材网格卡片：缩略图、类型、标签、收藏、转码进度与选择控件 | R:code:app/src/components/library/TagRow.tsx,code:app/src/assetMedia.ts | A:AssetCard,AssetCardAsset,AssetCardProps | S:选择态以role=button容器承载复选框，勾选不打开详情；processing不可显示时长；hover仅缩放图片，避免filter重影
+AssetCard.tsx[CU7S]: F:素材网格卡片：缩略图、类型、标签、收藏、转码进度与选择控件 | R:code:app/src/components/library/TagRow.tsx,code:app/src/assetMedia.ts | A:AssetCard,AssetCardAsset,AssetCardProps | S:选择态以role=button容器承载复选框，勾选不打开详情；onOpen透传鼠标事件供Shift区间选择；processing不可显示时长；hover仅缩放图片，避免filter重影
 TagRow.tsx[CU4T]: F:素材卡片中以换行标签展示全局标签数组 | R:code:app/src/ui/index.ts | A:TagRow | S:无标签返回null；标签名作为React键
-ImportFromLibraryModal.tsx[AU6S]: F:从全局素材筛选并多选导入当前项目的弹窗 | R:code:app/src/ArtDatabaseApp.tsx,code:app/src/TagFilterBar.tsx,code:app/src/assetMedia.ts | A:ImportFromLibraryModal,ImportableAsset | S:只建引用不复制文件；已有素材禁选；部分导入后从pendingIds剔除成功项，重试不重复计数；标签OR再与关键词AND
+ImportFromLibraryModal.tsx[AU6S]: F:从全局素材筛选并多选导入当前项目的弹窗 | R:code:app/src/ArtDatabaseApp.tsx,code:app/src/TagFilterBar.tsx,code:app/src/assetMedia.ts | A:ImportFromLibraryModal,ImportableAsset | S:只建引用不复制文件；已有素材禁选；部分导入后从pendingIds剔除成功项，重试不重复计数；标签OR再与关键词AND；Shift按可选列表区间累加
 AssetCardWidthControl.tsx[CU5T]: F:素材库卡片宽度滑块及本地偏好Hook | R:code:app/src/layoutPreferences.ts,code:app/src/ui/RangeSlider.tsx | A:useAssetCardWidth,AssetCardWidthControl | S:项目与全局库共用偏好，滑块步长10；Hook首次读取，变更立即更新并保存
 AssetDetailInfoTrigger.tsx[CU5S]: F:素材详情标题栏的信息弹卡，展示文件名、上传者和系统元数据 | R:code:app/src/assetMedia.ts,code:app/src/styles/modules/drawer.css | A:AssetDetailInfoTrigger,AssetDetailInfo | S:开关由父层受控以联动压暗；关闭延迟120ms，弹卡本身参与hover；卸载清理定时器
 
