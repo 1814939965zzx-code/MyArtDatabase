@@ -287,7 +287,7 @@ export function DimensionPreview({
   const [showClusterDebug, setShowClusterDebug] = useState(false);
   // 开发调试开关：绿色描边标出实际的 hover 保持范围（移出即退出 hover）
   const [showHoverDebug, setShowHoverDebug] = useState(false);
-  const [hoverDebugRects, setHoverDebugRects] = useState<{ single: DebugRangeRect | null; plane: DebugRangeRect | null }>({ single: null, plane: null });
+  const [hoverDebugRects, setHoverDebugRects] = useState<{ single: DebugRangeRect | null; plane: DebugRangeRect | null; card: DebugRangeRect | null }>({ single: null, plane: null, card: null });
   const [blurEnabled, setBlurEnabled] = useState(true);
   // 聚堆开关（R2）：关闭后所有素材按真实坐标单张显示；只存本机偏好，不写服务端。
   const [stackingEnabled, setStackingEnabled] = useState<boolean>(() => {
@@ -878,39 +878,60 @@ export function DimensionPreview({
   }, []);
 
   /*
-   * 开发调试：计算单图 hover 保持范围的实际边界，供绿色指示线渲染。
+   * 开发调试：计算 hover 保持范围的实际边界，供绿色指示线渲染。
    * 单图：放大图 + 右侧操作条 + 32px 容错区（与 pointInHoverRetention 完全一致）。
-   * 堆与堆内单图：代码只在离开整个悬浮平面时才收起，因此由 CSS 直接描边平面矩形。
+   * 堆：整个展开平面（离开平面即收起，实线）。
+   * 堆内单图：卡片 + 放大图 + 固定/点赞按钮的走廊（虚线；卡片放大有 0.18s 过渡，结束后再量一次）。
    */
   useLayoutEffect(() => {
     if (!debugEnabled || !showHoverDebug) {
-      setHoverDebugRects((current) => (current.single || current.plane ? { single: null, plane: null } : current));
+      setHoverDebugRects((current) => (current.single || current.plane || current.card ? { single: null, plane: null, card: null } : current));
       return;
     }
     const viewport = sceneViewportRef.current?.getBoundingClientRect();
     if (!viewport) return;
-    const geometry = hoverGeometry();
-    let single: DebugRangeRect | null = null;
-    if (geometry) {
-      const left = Math.min(geometry.left, geometry.actions?.left ?? geometry.left) - HOVER_RETENTION_PAD;
-      const right = Math.max(geometry.right, geometry.actions?.right ?? geometry.right) + HOVER_RETENTION_PAD;
-      const top = Math.min(geometry.top, geometry.actions?.top ?? geometry.top) - HOVER_RETENTION_PAD;
-      const bottom = Math.max(geometry.bottom, geometry.actions?.bottom ?? geometry.bottom) + HOVER_RETENTION_PAD;
-      single = { left, top, width: right - left, height: bottom - top };
-    }
-    let plane: DebugRangeRect | null = null;
-    const planeElement = stackPlaneRef.current;
-    if (planeCluster && planeElement) {
-      const rect = planeElement.getBoundingClientRect();
-      plane = {
-        left: rect.left - viewport.left,
-        top: rect.top - viewport.top,
-        width: rect.width,
-        height: rect.height,
-      };
-    }
-    setHoverDebugRects({ single, plane });
-  }, [debugEnabled, showHoverDebug, hoverPreview, readOnly, planeCluster, viewPan]);
+    let timer: number | null = null;
+    const update = () => {
+      const geometry = hoverGeometry();
+      let single: DebugRangeRect | null = null;
+      if (geometry) {
+        const left = Math.min(geometry.left, geometry.actions?.left ?? geometry.left) - HOVER_RETENTION_PAD;
+        const right = Math.max(geometry.right, geometry.actions?.right ?? geometry.right) + HOVER_RETENTION_PAD;
+        const top = Math.min(geometry.top, geometry.actions?.top ?? geometry.top) - HOVER_RETENTION_PAD;
+        const bottom = Math.max(geometry.bottom, geometry.actions?.bottom ?? geometry.bottom) + HOVER_RETENTION_PAD;
+        single = { left, top, width: right - left, height: bottom - top };
+      }
+      let plane: DebugRangeRect | null = null;
+      const planeElement = stackPlaneRef.current;
+      if (planeCluster && planeElement) {
+        const rect = planeElement.getBoundingClientRect();
+        plane = {
+          left: rect.left - viewport.left,
+          top: rect.top - viewport.top,
+          width: rect.width,
+          height: rect.height,
+        };
+      }
+      let card: DebugRangeRect | null = null;
+      if (planeCluster && hoveredPlaneCardId) {
+        const rect = planeCardCorridorRect(hoveredPlaneCardId);
+        if (rect) {
+          card = {
+            left: rect.left - viewport.left,
+            top: rect.top - viewport.top,
+            width: rect.right - rect.left,
+            height: rect.bottom - rect.top,
+          };
+        }
+      }
+      setHoverDebugRects({ single, plane, card });
+    };
+    update();
+    if (planeCluster && hoveredPlaneCardId) timer = window.setTimeout(update, 220);
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [debugEnabled, showHoverDebug, hoverPreview, readOnly, planeCluster, hoveredPlaneCardId, viewPan]);
 
   // 缩放视图或图片缩放系数变化导致聚堆重组时，用 200ms FLIP 让素材滑入/滑出堆；
   // 旋转、平移、拖动改维度不会触发。n 现在是当前视图的直接计算结果，不再需要预测下一帧的格数。
@@ -2259,7 +2280,7 @@ export function DimensionPreview({
                   variant="solid"
                   active={showHoverDebug}
                   label="调试：显示 hover 保持范围"
-                  title="调试：绿色描边标出 hover 保持范围（移出即退出）。单图 = 放大图 + 操作条 + 32px 容错区；堆与堆内单图 = 展开平面（悬停到平面内单图时改为虚线）"
+                  title="调试：绿色描边标出 hover 保持范围（移出即退出）。单图 = 放大图 + 操作条 + 32px 容错区；堆 = 展开平面（实线）；堆内单图 = 卡片 + 放大图 + 操作按钮（虚线）"
                   className="size-[31px]"
                   onClick={() => setShowHoverDebug((active) => !active)}
                 >
@@ -2556,12 +2577,16 @@ export function DimensionPreview({
                 // 统一画在场景最顶部的调试层：绿色线不会被图片、操作条或堆平面盖住
                 <div className="hover-debug-layer" aria-hidden="true">
                   {hoverDebugRects.plane ? (
-                    // 堆与堆内单图的保持边界都是整个展开平面；悬停到平面内单图时用虚线区分
-                    <div className={`hover-debug-range ${hoveredPlaneCardId ? "hover-debug-range-dashed" : ""}`} style={hoverDebugRects.plane} />
+                    // 堆的保持边界：整个展开平面（实线）
+                    <div className="hover-debug-range hover-debug-range-plane" style={hoverDebugRects.plane} />
+                  ) : null}
+                  {hoverDebugRects.card ? (
+                    // 堆内单图卡片：卡片 + 放大图 + 固定/点赞按钮（虚线）
+                    <div className="hover-debug-range hover-debug-range-card hover-debug-range-dashed" style={hoverDebugRects.card} />
                   ) : null}
                   {hoverDebugRects.single ? (
                     // 单图保持 hover 的实际边界：放大图 + 操作条 + 32px 容错区
-                    <div className="hover-debug-range" style={hoverDebugRects.single} />
+                    <div className="hover-debug-range hover-debug-range-single" style={hoverDebugRects.single} />
                   ) : null}
                 </div>
               ) : null}
