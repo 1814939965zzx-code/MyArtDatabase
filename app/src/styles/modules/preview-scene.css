@@ -891,7 +891,8 @@
     z-index: 20;
     cursor: grabbing;
     animation: none;
-    transform: translate(calc(-50% + var(--card-offset-x, 0px) + var(--drag-dx, 0px)), calc(-50% + var(--card-offset-y, 0px) + var(--drag-dy, 0px)));
+    /* 拖动时真实素材已在场景中跟随坐标；平面卡片隐藏，避免出现两个不同位置的图像。 */
+    opacity: 0;
   }
 
   .stack-plane-card img,

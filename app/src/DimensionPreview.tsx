@@ -370,7 +370,6 @@ export function DimensionPreview({
   const [hoveredPlaneCardId, setHoveredPlaneCardId] = useState<string | null>(null);
   const planeCardPinTimer = useRef<number | null>(null);
   const [draggingPlaneAssetId, setDraggingPlaneAssetId] = useState<string | null>(null);
-  const [planeDragDelta, setPlaneDragDelta] = useState({ x: 0, y: 0 });
   const [dropTargetClusterKey, setDropTargetClusterKey] = useState<string | null>(null);
   const planeClusterRef = useRef<Cluster | null>(null);
   const planeDrag = useRef<{ pointerId: number; assetId: string; startX: number; startY: number; startValues: Record<string, number>; moved: boolean } | null>(null);
@@ -1674,7 +1673,6 @@ export function DimensionPreview({
     const activePlaneDrag = planeDrag.current;
     planeDrag.current = null;
     setDraggingPlaneAssetId(null);
-    setPlaneDragDelta({ x: 0, y: 0 });
     setDropTargetClusterKey(null);
     if (activePlaneDrag) {
       setOverrides((current) => {
@@ -1771,7 +1769,6 @@ export function DimensionPreview({
     const activePlaneDrag = planeDrag.current;
     planeDrag.current = null;
     setDraggingPlaneAssetId(null);
-    setPlaneDragDelta({ x: 0, y: 0 });
     setDropTargetClusterKey(null);
     if (activePlaneDrag) {
       // 平面被收起时丢弃未保存的平面拖动
@@ -1799,7 +1796,6 @@ export function DimensionPreview({
     const activePlaneDrag = planeDrag.current;
     planeDrag.current = null;
     setDraggingPlaneAssetId(null);
-    setPlaneDragDelta({ x: 0, y: 0 });
     setDropTargetClusterKey(null);
     if (activePlaneDrag) {
       setOverrides((current) => {
@@ -2160,7 +2156,6 @@ export function DimensionPreview({
       next[selected[1].id] = clampValue((active.startValues[selected[1].id] ?? 500) - dy * valuePerPx);
     }
     dragValues.current = next;
-    setPlaneDragDelta({ x: dx, y: dy });
     setOverrides((current) => ({ ...current, [active.assetId]: next }));
     setDropTargetClusterKey(computeDropTarget(next));
   }
@@ -2173,7 +2168,6 @@ export function DimensionPreview({
     planeDrag.current = null;
     planeDragJustMoved.current = active.moved;
     setDraggingPlaneAssetId(null);
-    setPlaneDragDelta({ x: 0, y: 0 });
     setDropTargetClusterKey(null);
     if (!active.moved) return;
     const changedValues = Object.fromEntries(
@@ -2750,9 +2744,10 @@ export function DimensionPreview({
                   if (clusterOf.has(asset.id)) return null;
                   const values = { ...asset.dimensionValues, ...overrides[asset.id] };
                   const isHoverSource = hoverPreview?.asset.id === asset.id;
+                  const isPlaneDragSource = draggingPlaneAssetId === asset.id;
                   const octantHidden = !assetBelongsToIsolatedOctant(values);
-                  // 拖动中的单图按真实值自由跟随指针；松手后才吸附回格心
-                  const snapped = draggingAssetId === asset.id ? rawDisplayPoint(values) : snappedDisplayPoint(values);
+                  // 拖动中的单图/堆内卡片按真实值自由跟随指针；松手后才吸附回格心
+                  const snapped = draggingAssetId === asset.id || isPlaneDragSource ? rawDisplayPoint(values) : snappedDisplayPoint(values);
                   const x = snapped.x;
                   const y = snapped.y;
                   const z = snapped.z;
@@ -2768,14 +2763,14 @@ export function DimensionPreview({
                   const alongY = Math.sin(yaw) * centeredX + Math.cos(yaw) * centeredY;
                   const worldZ = Math.sin(pitch) * alongY + Math.cos(pitch) * centeredZ;
                   const persp = 1 - worldZ / SCENE_PERSPECTIVE;
-                  const assetDofOn = blurEnabled && !isOctantIsolated && hoveredAssetId !== asset.id && !isHoverSource;
-                  const focusDimmed = hoverFocusActive && hoveredAssetId !== asset.id && !isHoverSource;
+                  const assetDofOn = blurEnabled && !isOctantIsolated && !isPlaneDragSource && hoveredAssetId !== asset.id && !isHoverSource;
+                  const focusDimmed = hoverFocusActive && !isPlaneDragSource && hoveredAssetId !== asset.id && !isHoverSource;
                   // hover 聚焦：模糊受总开关控制，白色叠加始终保留
                   const baseBlur = assetDofOn ? depthBlurStyle(worldZ) : undefined;
                   const blurStyle = focusDimmed
                     ? (baseBlur ?? (blurEnabled ? { filter: `blur(${HOVER_FOCUS_BLUR}px)` } : undefined))
                     : baseBlur;
-                  const fogStyle = isHoverSource
+                  const fogStyle = isHoverSource || isPlaneDragSource
                     ? undefined
                     : focusDimmed
                       ? ({ "--dof-fog": HOVER_FOCUS_SCRIM } as CSSProperties)
@@ -2783,7 +2778,7 @@ export function DimensionPreview({
                   return (
                     <button
                       type="button"
-                      className={`preview-asset ${draggingAssetId === asset.id ? "dragging" : ""} ${hoveredAssetId === asset.id ? "hovered" : ""} ${hoverPreview?.asset.id === asset.id ? "hover-foreground-source" : ""} ${octantHidden ? "octant-hidden" : ""}`}
+                      className={`preview-asset ${draggingAssetId === asset.id || isPlaneDragSource ? "dragging" : ""} ${hoveredAssetId === asset.id ? "hovered" : ""} ${hoverPreview?.asset.id === asset.id ? "hover-foreground-source" : ""} ${octantHidden ? "octant-hidden" : ""}`}
                       key={asset.id}
                       data-asset-id={asset.id}
                       data-screen-depth={worldZ}
@@ -2813,7 +2808,7 @@ export function DimensionPreview({
                           </span>
                         )}
                       </span>
-                      {draggingAssetId === asset.id ? (
+                      {draggingAssetId === asset.id || isPlaneDragSource ? (
                         <span className="preview-value-tag-layer">{valueTagsOf(values)}</span>
                       ) : null}
                     </button>
@@ -2983,8 +2978,6 @@ export function DimensionPreview({
                               "--plane-card-size": `${cardSize}px`,
                               "--card-offset-x": `${offsetX}px`,
                               "--card-offset-y": `${offsetY}px`,
-                              "--drag-dx": `${planeDragDelta.x}px`,
-                              "--drag-dy": `${planeDragDelta.y}px`,
                             } as CSSProperties}
                             onPointerDown={(event) => startPlaneCardDrag(event, member)}
                             onPointerEnter={(event) => {
