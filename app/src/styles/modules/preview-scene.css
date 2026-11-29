@@ -1103,24 +1103,24 @@
 
   /*
    * 开发调试：绿色描边标出**保持 hover 的实际边界**——鼠标移出该范围后才退出/收起。
-   * 单图保持区由 JS 按当前几何计算后画成屏幕空间覆盖层；
-   * 堆与堆内单图都只在离开整个悬浮平面时才收起，所以直接描边平面自身矩形，
-   * 当前 hover 到平面内某张单图时改用虚线区分。
+   * 统一画在场景最顶部的调试层（z-index 高于图片、hover 前景层、操作条与堆平面）；
+   * 单图为“放大图 + 操作条 + 32px 容错区”，堆与堆内单图为整个展开平面。
    */
-  .hover-debug .stack-plane:not(.closing) {
-    outline: 1px solid #16a34a;
-    outline-offset: 0;
-  }
-
-  .hover-debug .stack-plane.has-hovered-card {
-    outline-style: dashed;
+  .hover-debug-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 4000;
+    pointer-events: none;
   }
 
   .hover-debug-range {
     position: absolute;
-    z-index: 2200;
     pointer-events: none;
     border: 1px solid #16a34a;
+  }
+
+  .hover-debug-range-dashed {
+    border-style: dashed;
   }
 
   @media (max-width: 1180px) {
