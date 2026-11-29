@@ -50,6 +50,7 @@ export function DimensionPages({ projectId, assets, page, onPageChange, onReceiv
   const [search, setSearch] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
+  const pickerAnchorRef = useRef<string | null>(null);
   const [reload, setReload] = useState(0);
   const changeRef = useRef(onPageChange);
   changeRef.current = onPageChange;
@@ -282,6 +283,26 @@ export function DimensionPages({ projectId, assets, page, onPageChange, onReceiv
     onMessage("已撤销删除");
   }
 
+  function togglePickerAsset(assetId: string, shiftKey: boolean) {
+    if (existingIds.has(assetId)) return;
+    const anchorId = pickerAnchorRef.current;
+    if (shiftKey && anchorId) {
+      const from = filtered.findIndex((asset) => asset.id === anchorId);
+      const to = filtered.findIndex((asset) => asset.id === assetId);
+      if (from >= 0 && to >= 0) {
+        const rangeIds = filtered
+          .slice(Math.min(from, to), Math.max(from, to) + 1)
+          .filter((asset) => !existingIds.has(asset.id))
+          .map((asset) => asset.id);
+        setSelected((ids) => [...new Set([...ids, ...rangeIds])].slice(0, 1000));
+        pickerAnchorRef.current = assetId;
+        return;
+      }
+    }
+    pickerAnchorRef.current = assetId;
+    setSelected((ids) => ids.includes(assetId) ? ids.filter((id) => id !== assetId) : ids.length < 1000 ? [...ids, assetId] : ids);
+  }
+
   async function addAssets() {
     setBusy(true);
     try {
@@ -399,6 +420,7 @@ export function DimensionPages({ projectId, assets, page, onPageChange, onReceiv
               setSearch("");
               setTags([]);
               setSelected([]);
+              pickerAnchorRef.current = null;
               setPicker(true);
             }}
             addAssetDisabled={!current || loading || busy}
@@ -478,7 +500,7 @@ export function DimensionPages({ projectId, assets, page, onPageChange, onReceiv
           bodyClassName="min-h-0 flex-1"
           eyebrow="ADD ASSETS"
           title={`添加素材到“${current?.name ?? ""}”`}
-          description="从项目素材中选择，已加入的素材不会重复添加。"
+          description="从项目素材中选择，已加入的素材不会重复添加；按住 Shift 点击可连续多选。"
           footer={
             <>
               <Button type="button" onClick={() => { if (!busy) setPicker(false); }} disabled={busy}>
@@ -500,11 +522,14 @@ export function DimensionPages({ projectId, assets, page, onPageChange, onReceiv
               variant="ghost"
               size="xs"
               disabled={busy}
-              onClick={() => setSelected((ids) => [...new Set([...ids, ...filtered.filter((a) => !existingIds.has(a.id)).map((a) => a.id)])].slice(0, 1000))}
+              onClick={() => {
+                pickerAnchorRef.current = null;
+                setSelected((ids) => [...new Set([...ids, ...filtered.filter((a) => !existingIds.has(a.id)).map((a) => a.id)])].slice(0, 1000));
+              }}
             >
               选择筛选结果
             </Button>
-            <Button variant="ghost" size="xs" disabled={busy} onClick={() => setSelected([])}>
+            <Button variant="ghost" size="xs" disabled={busy} onClick={() => { pickerAnchorRef.current = null; setSelected([]); }}>
               清空选择
             </Button>
           </div>
@@ -523,7 +548,7 @@ export function DimensionPages({ projectId, assets, page, onPageChange, onReceiv
                     active ? "border-accent outline outline-1 outline-accent" : "border-line hover:border-line-strong",
                     already && "cursor-default opacity-45",
                   )}
-                  onClick={() => setSelected((ids) => ids.includes(asset.id) ? ids.filter((id) => id !== asset.id) : ids.length < 1000 ? [...ids, asset.id] : ids)}
+                  onClick={(event) => togglePickerAsset(asset.id, event.shiftKey)}
                 >
                   {asset.thumbnailUrl ? <img src={asset.thumbnailUrl} alt="" loading="lazy" className="h-[100px] w-full object-contain" /> : <Box size={30} aria-hidden />}
                   <span className="max-w-full truncate text-sm">{asset.name}</span>
