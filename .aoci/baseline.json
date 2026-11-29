@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-10-31T14:22:15Z",
-  "updated_at": "2026-11-29T13:38:11Z",
+  "updated_at": "2026-11-29T13:43:58Z",
   "files": {
     ".figma/make/deploy": {
       "role": "index",
@@ -65,9 +65,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "0e10a0069bb00f89c54e7e8f9df35918ae76200bc1653dde2cb4f4056c20c6c0",
-      "size": 54793,
-      "normalized_sha256": "0e10a0069bb00f89c54e7e8f9df35918ae76200bc1653dde2cb4f4056c20c6c0"
+      "sha256": "4773663979addaecb2df87d9a49d5d5673ccec9241b623b8baf67a71c55b81ce",
+      "size": 54932,
+      "normalized_sha256": "4773663979addaecb2df87d9a49d5d5673ccec9241b623b8baf67a71c55b81ce"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -215,9 +215,9 @@
     },
     "app/src/ArtDatabaseApp.tsx": {
       "role": "index",
-      "sha256": "21c6184c4b6286ad6807456b4b93732965d953a1e9bf0ff57b9092ed7f980ecb",
-      "size": 93977,
-      "normalized_sha256": "21c6184c4b6286ad6807456b4b93732965d953a1e9bf0ff57b9092ed7f980ecb"
+      "sha256": "a6deb96d738eb84d600b0d2fb19dd7551a0b47a2a1993c6c64a310ccfb2c61db",
+      "size": 93971,
+      "normalized_sha256": "a6deb96d738eb84d600b0d2fb19dd7551a0b47a2a1993c6c64a310ccfb2c61db"
     },
     "app/src/AssetImageReplacement.tsx": {
       "role": "index",
@@ -868,15 +868,15 @@
     },
     "requirements/CHANGELOG.md": {
       "role": "index",
-      "sha256": "a897e7d61691c2409eed232870a3c22605ff71e8a061ac41fb74b593e872671e",
-      "size": 59459,
-      "normalized_sha256": "a897e7d61691c2409eed232870a3c22605ff71e8a061ac41fb74b593e872671e"
+      "sha256": "56f68d7b0efade190a674f202ec83ceb6a224a2057c8d68cf526e3ee9382a6d5",
+      "size": 59592,
+      "normalized_sha256": "56f68d7b0efade190a674f202ec83ceb6a224a2057c8d68cf526e3ee9382a6d5"
     },
     "requirements/CURRENT.md": {
       "role": "index",
-      "sha256": "2c9bd60c8a8a009929d82650d8532c783ee15ccccf352c45b4b18dd2869880b7",
-      "size": 64513,
-      "normalized_sha256": "2c9bd60c8a8a009929d82650d8532c783ee15ccccf352c45b4b18dd2869880b7"
+      "sha256": "a6d1a0a25c21b0e65cf66346cfabb126cb72ae46b57f78e7b5321daa8121b170",
+      "size": 64784,
+      "normalized_sha256": "a6d1a0a25c21b0e65cf66346cfabb126cb72ae46b57f78e7b5321daa8121b170"
     },
     "requirements/EXTENSION.md": {
       "role": "index",
