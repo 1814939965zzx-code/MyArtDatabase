@@ -1602,61 +1602,60 @@ export function ArtDatabaseApp({ user, onLogout }: { user: SessionUser; onLogout
           </div>
         ) : workspace ? (
           <>
-            {surface === "assets" ? <><div className="mx-[var(--workspace-gutter)] flex items-end justify-between gap-6 pb-[18px] pt-[34px]">
-              <div>
-                <h2 className="m-0 text-lg font-semibold text-ink">项目素材</h2>
-                <p className="mt-1 text-sm text-muted">{search || projectTagFilter.length || projectAssetCategory === "favorites" ? `找到 ${filteredAssets.length} 项` : "按维度整理与比较你的视觉参考"}</p>
+            {surface === "assets" ? <>
+            <div className="mx-[var(--workspace-gutter)] mb-[18px] mt-[22px] border border-line bg-surface">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-3.5">
+                <Tabs
+                  variant="underline"
+                  ariaLabel="素材分类"
+                  value={projectAssetCategory}
+                  onChange={setProjectAssetCategory}
+                  className="border-b-0"
+                  items={[
+                    { value: "all", label: "全部素材", count: workspace.assets.length },
+                    { value: "favorites", label: "收藏", icon: <Star size={13} aria-hidden />, count: favoriteAssetCount },
+                  ]}
+                />
+                <div className="flex flex-wrap items-center justify-end gap-2.5 py-1.5">
+                  {search || projectTagFilter.length || projectAssetCategory === "favorites" ? (
+                    <span className="text-sm text-muted">找到 {filteredAssets.length} 项</span>
+                  ) : null}
+                  {projectSelectMode ? (
+                    <>
+                      <label className="flex flex-none cursor-pointer items-center gap-2 text-sm text-muted">
+                        <input
+                          ref={projectCheckAllRef}
+                          type="checkbox"
+                          checked={allProjectAssetsSelected}
+                          disabled={busy || !filteredAssets.length}
+                          onChange={(event) => toggleAllProjectAssets(event.target.checked)}
+                          className="accent-sage"
+                        />
+                        全选
+                      </label>
+                      <span className="text-sm font-semibold text-success">已选 {projectSelectedIds.length} 项</span>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        icon={<Trash2 size={13} aria-hidden />}
+                        disabled={busy || !projectSelectedIds.length}
+                        onClick={() => void removeSelectedAssetsFromProject()}
+                      >
+                        从当前项目移除
+                      </Button>
+                      <Button variant="ghost" size="sm" disabled={busy} onClick={exitProjectSelectMode}>
+                        取消
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      {!readOnly && filteredAssets.length ? <Button variant="secondary" size="sm" icon={<ListChecks size={14} aria-hidden />} onClick={enterProjectSelectMode}>批量选择</Button> : null}
+                      {!readOnly ? <Button variant="secondary" size="sm" icon={<Tags size={14} aria-hidden />} onClick={() => setProjectTagManagerOpen(true)}>标签管理</Button> : null}
+                    </>
+                  )}
+                  <AssetCardWidthControl value={cardWidth} onChange={setCardWidth} />
+                </div>
               </div>
-              <div className="flex flex-wrap items-center justify-end gap-2.5">
-                {projectSelectMode ? (
-                  <>
-                    <label className="flex flex-none cursor-pointer items-center gap-2 text-sm text-muted">
-                      <input
-                        ref={projectCheckAllRef}
-                        type="checkbox"
-                        checked={allProjectAssetsSelected}
-                        disabled={busy || !filteredAssets.length}
-                        onChange={(event) => toggleAllProjectAssets(event.target.checked)}
-                        className="accent-sage"
-                      />
-                      全选
-                    </label>
-                    <span className="text-sm font-semibold text-success">已选 {projectSelectedIds.length} 项</span>
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      icon={<Trash2 size={13} aria-hidden />}
-                      disabled={busy || !projectSelectedIds.length}
-                      onClick={() => void removeSelectedAssetsFromProject()}
-                    >
-                      从当前项目移除
-                    </Button>
-                    <Button variant="ghost" size="sm" disabled={busy} onClick={exitProjectSelectMode}>
-                      取消
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    {!readOnly && filteredAssets.length ? <Button variant="secondary" size="sm" icon={<ListChecks size={14} aria-hidden />} onClick={enterProjectSelectMode}>批量选择</Button> : null}
-                    {!readOnly ? <Button variant="secondary" size="sm" icon={<Tags size={14} aria-hidden />} onClick={() => setProjectTagManagerOpen(true)}>标签管理</Button> : null}
-                  </>
-                )}
-                <AssetCardWidthControl value={cardWidth} onChange={setCardWidth} />
-              </div>
-            </div>
-
-            <div className="mx-[var(--workspace-gutter)] mb-[18px] mt-0 border border-line bg-surface">
-              <Tabs
-                variant="underline"
-                ariaLabel="素材分类"
-                value={projectAssetCategory}
-                onChange={setProjectAssetCategory}
-                className="px-3.5"
-                items={[
-                  { value: "all", label: "全部素材", count: workspace.assets.length },
-                  { value: "favorites", label: "收藏", icon: <Star size={13} aria-hidden />, count: favoriteAssetCount },
-                ]}
-              />
               <div className="px-3.5 py-3">
                 <TagFilterBar
                   tags={projectTags}
