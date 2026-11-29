@@ -252,6 +252,21 @@
     animation: preview-grid-enter 0.15s ease-out;
   }
 
+  /* 1D/2D 拖动单图时的目标格：松手后会吸附到的格子，叠在网格与图片之上确保可见。 */
+  .preview-drag-target {
+    position: absolute;
+    z-index: 5;
+    display: block;
+    border: 1px solid var(--color-accent);
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+    pointer-events: none;
+  }
+
+  /* 堆内卡片拖动时目标格被展开平面盖住，改用屏幕坐标画在平面之上。 */
+  .preview-drag-target-screen {
+    z-index: 2500;
+  }
+
   .preview-axis-tick {
     position: absolute;
     width: 1px;

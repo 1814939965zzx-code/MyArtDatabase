@@ -416,6 +416,38 @@ export function DimensionPreview({
     [sceneSize, minimumGridSpacing],
   );
   const gridTicks = useMemo(() => gridTicksFor(activeGridDivisions), [activeGridDivisions]);
+  // 拖动单图/堆内卡片时的目标格预览：按当前鼠标位置算出松手后会吸附到的格子，画一个正方形落点。
+  const dragTargetCell = useMemo(() => {
+    const draggingId = draggingAssetId ?? draggingPlaneAssetId;
+    if (!draggingId || (mode !== 1 && mode !== 2) || !selected.length) return null;
+    const asset = assets.find((candidate) => candidate.id === draggingId);
+    const values = overrides[draggingId] ?? asset?.dimensionValues;
+    if (!values) return null;
+    const cellX = gridClusterCell(values[selected[0].id] ?? 500, activeGridDivisions);
+    const cellY = mode === 2 ? gridClusterCell(values[selected[1].id] ?? 500, activeGridDivisions) : null;
+    const size = 100 / (activeGridDivisions * 2);
+    return {
+      left: cellX.center / 10 - size / 2,
+      top: (cellY ? (1000 - cellY.center) / 10 : 50) - size / 2,
+      size,
+    };
+  }, [draggingAssetId, draggingPlaneAssetId, overrides, mode, selected, activeGridDivisions, assets]);
+
+  // 堆内卡片拖动时平面盖住了场景网格：把同一目标格换算到屏幕坐标，画在平面之上。
+  const planeDragTargetScreen = (() => {
+    if (!draggingPlaneAssetId || !dragTargetCell) return null;
+    const scene = scenePlaneRef.current;
+    const viewport = sceneViewportRef.current;
+    if (!scene || !viewport) return null;
+    const sceneRect = scene.getBoundingClientRect();
+    const viewportRect = viewport.getBoundingClientRect();
+    const size = dragTargetCell.size / 100 * sceneRect.width;
+    return {
+      left: sceneRect.left - viewportRect.left + (dragTargetCell.left + dragTargetCell.size / 2) / 100 * sceneRect.width - size / 2,
+      top: sceneRect.top - viewportRect.top + (dragTargetCell.top + dragTargetCell.size / 2) / 100 * sceneRect.height - size / 2,
+      size,
+    };
+  })();
 
   /**
    * 所有素材（包括单图和固定图片）静止时统一按当前网格格心定位：
@@ -2528,6 +2560,13 @@ export function DimensionPreview({
                   {gridTicks.map((tick) => <span className="grid-line grid-line-x" style={{ left: `${tick / 10}%` }} key={`grid-x-${tick}`} />)}
                   {gridTicks.map((tick) => <span className="grid-line grid-line-y" style={{ top: `${100 - tick / 10}%` }} key={`grid-y-${tick}`} />)}
                 </div> : null}
+                {dragTargetCell && draggingAssetId ? (
+                  <span
+                    className="preview-drag-target"
+                    aria-hidden="true"
+                    style={{ left: `${dragTargetCell.left}%`, top: `${dragTargetCell.top}%`, width: `${dragTargetCell.size}%`, height: `${dragTargetCell.size}%` }}
+                  />
+                ) : null}
                 <div className="axis-bar axis-bar-x" aria-hidden="true">
                   <div className={`axis-half axis-half-x-pos ${isOctantIsolated && !isOctantSideVisible(0, 1) ? "octant-hidden" : ""}`}><AxisFaces /></div>
                   <div className={`axis-half axis-half-x-neg ${isOctantIsolated && !isOctantSideVisible(0, -1) ? "octant-hidden" : ""}`}><AxisFaces /></div>
@@ -2783,6 +2822,13 @@ export function DimensionPreview({
                 </div>
               </div>
               <div ref={flipGhostLayerRef} className="flip-ghost-layer" aria-hidden="true" />
+              {planeDragTargetScreen ? (
+                <span
+                  className="preview-drag-target preview-drag-target-screen"
+                  aria-hidden="true"
+                  style={{ left: planeDragTargetScreen.left, top: planeDragTargetScreen.top, width: planeDragTargetScreen.size, height: planeDragTargetScreen.size }}
+                />
+              ) : null}
               {debugEnabled && showHoverDebug ? (
                 // 统一画在场景最顶部的调试层：绿色线不会被图片、操作条或堆平面盖住
                 <div className="hover-debug-layer" aria-hidden="true">
