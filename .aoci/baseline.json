@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-10-31T14:22:15Z",
-  "updated_at": "2026-11-29T14:55:20Z",
+  "updated_at": "2026-11-29T15:08:08Z",
   "files": {
     ".figma/make/deploy": {
       "role": "index",
@@ -65,9 +65,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "d852998cd8ff09f714211fd519efd970570cde3368d8abdc9d8bee1588208fe8",
-      "size": 56829,
-      "normalized_sha256": "d852998cd8ff09f714211fd519efd970570cde3368d8abdc9d8bee1588208fe8"
+      "sha256": "e9f06c6725d80499e27cbd65804d26328e48efa0252a6fc35ce238d8085e1148",
+      "size": 57356,
+      "normalized_sha256": "e9f06c6725d80499e27cbd65804d26328e48efa0252a6fc35ce238d8085e1148"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -129,6 +129,12 @@
       "size": 6581,
       "normalized_sha256": "d91069c122f296c1e1f354001aa1e4f61e5bc54add6a8867118894a0ae8860a7"
     },
+    "app/server/media-maintenance.js": {
+      "role": "index",
+      "sha256": "4654f9b64866a29a9dbe5dd1001065954efacc2375f5b44883c6d55711c49f7a",
+      "size": 1498,
+      "normalized_sha256": "4654f9b64866a29a9dbe5dd1001065954efacc2375f5b44883c6d55711c49f7a"
+    },
     "app/server/preview-ai.js": {
       "role": "index",
       "sha256": "1ab0e8fc9cb124db8c579806d1584e94b61888c92a89294069d9c10e96541218",
@@ -143,9 +149,9 @@
     },
     "app/server/routes.js": {
       "role": "index",
-      "sha256": "603fea2f942dc4c1627298fd23d3c184e680347b99df463fe84d28229a9621bf",
-      "size": 88718,
-      "normalized_sha256": "603fea2f942dc4c1627298fd23d3c184e680347b99df463fe84d28229a9621bf"
+      "sha256": "6f8cb7a970ec357d3ac086872551af43c5fed22fa37210771422864dc5f01d4f",
+      "size": 89827,
+      "normalized_sha256": "6f8cb7a970ec357d3ac086872551af43c5fed22fa37210771422864dc5f01d4f"
     },
     "app/server/storage.js": {
       "role": "index",
@@ -161,9 +167,9 @@
     },
     "app/server/transcode.js": {
       "role": "index",
-      "sha256": "3f45f013f0c5e1a7cda95430c6e000ce0918c8611e1fa460f95e531a37c80f88",
-      "size": 9697,
-      "normalized_sha256": "a0321c244f22c51bd023999088f72a42f8c2221305de5c34aabccae4cd2ca660"
+      "sha256": "ca0a5c539871d308dd31898431b24a07eeb5cbdd3dd353745f6dce7493fe6bf6",
+      "size": 9812,
+      "normalized_sha256": "fc95708bda9917c11671cb8f6b73096b91bb4bb8d54d49391c4c67d79efdd991"
     },
     "app/src/AccountSettingsModal.tsx": {
       "role": "index",
@@ -191,9 +197,9 @@
     },
     "app/src/AllAssetsView.tsx": {
       "role": "index",
-      "sha256": "af45445678284eb07496915266b4d15c341a0bc3070650db483a094a31f01235",
-      "size": 23528,
-      "normalized_sha256": "af45445678284eb07496915266b4d15c341a0bc3070650db483a094a31f01235"
+      "sha256": "0fb1bb919bce98c02ed4fae5ebd9fa37d88e871a3846dc6e4bbba2a179ccb419",
+      "size": 23703,
+      "normalized_sha256": "0fb1bb919bce98c02ed4fae5ebd9fa37d88e871a3846dc6e4bbba2a179ccb419"
     },
     "app/src/AnnouncementModal.tsx": {
       "role": "index",
@@ -761,9 +767,9 @@
     },
     "app/test/api-smoke.mjs": {
       "role": "index",
-      "sha256": "00fce0ce6dbee898eb7684d680bb93b76d6cfc628612c9a6a691141239c2476b",
-      "size": 82254,
-      "normalized_sha256": "00fce0ce6dbee898eb7684d680bb93b76d6cfc628612c9a6a691141239c2476b"
+      "sha256": "086cda607d664ce4f166694c585fabe3fd3545f1b4bb8efa29ff72521d24ba2c",
+      "size": 83415,
+      "normalized_sha256": "086cda607d664ce4f166694c585fabe3fd3545f1b4bb8efa29ff72521d24ba2c"
     },
     "app/test/preview-grid.test.mjs": {
       "role": "index",
@@ -880,15 +886,15 @@
     },
     "requirements/CHANGELOG.md": {
       "role": "index",
-      "sha256": "18b0fcc9bafd2d59c15352ac1ae624cab52858c48f7da95e88ee1761a78b9f65",
-      "size": 60093,
-      "normalized_sha256": "18b0fcc9bafd2d59c15352ac1ae624cab52858c48f7da95e88ee1761a78b9f65"
+      "sha256": "e8d2464b3466e6d9b600a222c9656c72d34faf4a77e63d26c7c1fc56fbc06e9d",
+      "size": 60282,
+      "normalized_sha256": "e8d2464b3466e6d9b600a222c9656c72d34faf4a77e63d26c7c1fc56fbc06e9d"
     },
     "requirements/CURRENT.md": {
       "role": "index",
-      "sha256": "5bc2d203fe895ccf7e0a1d1a01694722ae7f69623b08078d7ab74af4f80aba67",
-      "size": 65774,
-      "normalized_sha256": "5bc2d203fe895ccf7e0a1d1a01694722ae7f69623b08078d7ab74af4f80aba67"
+      "sha256": "d5940b2e615244633c072206f785b321c2f1ea392b50567a24c0a868110baa50",
+      "size": 66005,
+      "normalized_sha256": "d5940b2e615244633c072206f785b321c2f1ea392b50567a24c0a868110baa50"
     },
     "requirements/EXTENSION.md": {
       "role": "index",
