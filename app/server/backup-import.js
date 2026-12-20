@@ -5,12 +5,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { openDatabase } from "./db.js";
 import { BACKUP_TABLES, BACKUP_FORMAT, BACKUP_FORMAT_VERSION } from "../shared/backup-contracts.js";
 import { extractArchive, hashFile, fail, KEY, freeBytes } from "./backup-archive.js";
-import { columns, rows, insertRow, projectSummary, requiresThumbnail } from "./backup-export.js";
+import { columns, rows, insertRow, projectSummary, requiresThumbnail, backupRows } from "./backup-export.js";
 import { changeDataEpoch } from "./data-epoch.js";
 
 export function fingerprint(db){
   const hash=createHash("sha256");
-  for(const table of BACKUP_TABLES){hash.update(table);for(const row of db.prepare(`SELECT * FROM "${table}" ORDER BY rowid`).iterate())hash.update(JSON.stringify(row));}
+  for(const table of BACKUP_TABLES){hash.update(table);for(const row of backupRows(db,table))hash.update(JSON.stringify(row));}
   return hash.digest("hex");
 }
 async function mediaHeader(file,mime){
@@ -72,10 +72,12 @@ export async function validateBackup({archive,directory,reserveBytes=0,progress=
     if(!manifest.counts||Object.entries(counts).some(([t,n])=>manifest.counts[t]!==n))throw fail("数据条数不匹配");
     // Copy values into trusted schemas to verify real constraints, never execute input DDL.
     trusted.exec("PRAGMA foreign_keys=OFF;BEGIN");
-    for(const table of BACKUP_TABLES)for(const original of db.prepare(`SELECT * FROM "${table}"`).iterate()){
-      const row={...original};if(table==="assets"){row.created_by=null;row.thumbnail_url=null;}
-      if(table==="projects")row.data_epoch=null;
-      insertRow(trusted,table,row);
+    for(const table of BACKUP_TABLES){
+      for(const original of backupRows(db,table)){
+        const row={...original};if(table==="assets"){row.created_by=null;row.thumbnail_url=null;}
+        if(table==="projects")row.data_epoch=null;
+        insertRow(trusted,table,row);
+      }
     }
     trusted.exec("COMMIT;PRAGMA foreign_keys=ON");
     if(trusted.prepare("PRAGMA foreign_key_check").all().length)throw fail("数据不符合当前引用约束");
@@ -106,7 +108,7 @@ export async function validateBackup({archive,directory,reserveBytes=0,progress=
     const out=new DatabaseSync(validated);try{
       out.exec("PRAGMA foreign_keys=OFF");
       for(const table of BACKUP_TABLES)out.exec(trusted.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(table).sql);
-      out.exec("BEGIN");for(const table of BACKUP_TABLES)for(const row of trusted.prepare(`SELECT * FROM "${table}"`).iterate())insertRow(out,table,row);
+      out.exec("BEGIN");for(const table of BACKUP_TABLES)for(const row of backupRows(trusted,table))insertRow(out,table,row);
       out.exec("PRAGMA user_version=9;COMMIT");
     }finally{out.close();}
     return {counts,warnings:{...manifest.warnings,detachedFrameItems},createdAt:manifest.createdAt,scope:manifest.scope,validated,manifestHash:(await hashFile(path.join(extracted,"manifest.json"))).sha256};
@@ -173,7 +175,7 @@ export function commitImport(db,source,plan,mediaMap,jobId){
     }
     const rewrite=(value,canvasId)=>{if(Array.isArray(value))return value.map(v=>rewrite(v,canvasId));if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,["frameId","parentFrameId"].includes(k)?maps.frames.get(canvasId+"|"+v)??v:["assetId","pageId","dimensionId","canvasId"].includes(k)?[...Object.values(maps)].map(m=>m.get(v)).find(Boolean)??v:rewrite(v,canvasId)]));return value;};
     for(const table of ["project_dimensions","project_assets","asset_dimension_values","preview_pages","preview_dimensions","preview_page_assets","preview_dimension_values","canvases","canvas_items"]){
-      for(const original of source.prepare(`SELECT * FROM "${table}"`).iterate()){
+      for(const original of backupRows(source,table)){
         const row={...original};
         let projectId=row.project_id;
         if(table==="preview_dimensions"||table==="preview_dimension_values")projectId=source.prepare("SELECT project_id FROM preview_pages WHERE id=?").get(row.page_id)?.project_id;

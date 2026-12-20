@@ -8,6 +8,18 @@ export const columns=(db,table)=>db.prepare(`PRAGMA table_info("${table}")`).all
 export const rows=(db,table)=>db.prepare(`SELECT * FROM "${table}"`).all();
 /** Images need a thumbnail even though their transcode status is empty; only unfinished videos may omit it. */
 export const requiresThumbnail=asset=>asset.transcode_status==="ready"||!String(asset.mime_type??"").startsWith("video/");
+/** Batched rowid iteration avoids Node 23.11's StatementSync iterator GC bug without loading a whole table. */
+export function* backupRows(db,table,batchSize=1000){
+  let last=null;
+  const first=db.prepare(`SELECT rowid AS __backup_rowid, * FROM "${table}" ORDER BY rowid LIMIT ?`);
+  const next=db.prepare(`SELECT rowid AS __backup_rowid, * FROM "${table}" WHERE rowid > ? ORDER BY rowid LIMIT ?`);
+  for(;;){
+    const batch=last===null?first.all(batchSize):next.all(last,batchSize);
+    if(!batch.length)return;
+    for(const row of batch){last=row.__backup_rowid;delete row.__backup_rowid;yield row;}
+    if(batch.length<batchSize)return;
+  }
+}
 export function projectSummary(db,p){
   const count=(sql)=>db.prepare(sql).get(p.id).n;
   const canvasTime=db.prepare("SELECT MAX(updated_at) AS time FROM canvases WHERE project_id=?").get(p.id).time;
@@ -28,7 +40,7 @@ export function businessCopy(source,file){
     dest.exec("BEGIN");
     for(const table of BACKUP_TABLES){
       const cols=columns(source,table);const stmt=dest.prepare(`INSERT INTO "${table}" VALUES (${cols.map(()=>"?").join(",")})`);
-      for(const original of source.prepare(`SELECT * FROM "${table}"`).iterate()){
+      for(const original of backupRows(source,table)){
         const row={...original};
         if(table==="assets")row.created_by=null;
         if(table==="projects"&&"data_epoch" in row)row.data_epoch=null;

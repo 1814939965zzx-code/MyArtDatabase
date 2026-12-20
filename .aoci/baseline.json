@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-10-31T14:22:15Z",
-  "updated_at": "2026-12-20T11:14:52Z",
+  "updated_at": "2026-12-20T11:42:43Z",
   "files": {
     ".figma/make/deploy": {
       "role": "index",
@@ -65,9 +65,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "c4794f03a6299795ba86ef1024c36ea65f33e2afba2b025d18c821f3a05e92e9",
-      "size": 67200,
-      "normalized_sha256": "c4794f03a6299795ba86ef1024c36ea65f33e2afba2b025d18c821f3a05e92e9"
+      "sha256": "6c316c255e9169bba2d789848491129a0fe5d19ad6aae069734fc7d4462676b9",
+      "size": 67703,
+      "normalized_sha256": "6c316c255e9169bba2d789848491129a0fe5d19ad6aae069734fc7d4462676b9"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -125,21 +125,21 @@
     },
     "app/server/backup-export.js": {
       "role": "index",
-      "sha256": "b0ac6c4730414481d669057d3a8f685af65f1c6c7ab43dfae626c1815c9d90ef",
-      "size": 8250,
-      "normalized_sha256": "b0ac6c4730414481d669057d3a8f685af65f1c6c7ab43dfae626c1815c9d90ef"
+      "sha256": "2ae64a3b9414eedd40a762f85c680a57759abf5d54668ac4e022984e1a9d82f3",
+      "size": 8873,
+      "normalized_sha256": "2ae64a3b9414eedd40a762f85c680a57759abf5d54668ac4e022984e1a9d82f3"
     },
     "app/server/backup-import.js": {
       "role": "index",
-      "sha256": "c03da5ca19ddb6bbdffe6d84d8e8ec8675924c4cdcfaf2e3cfcd6cf069849f3f",
-      "size": 19536,
-      "normalized_sha256": "c03da5ca19ddb6bbdffe6d84d8e8ec8675924c4cdcfaf2e3cfcd6cf069849f3f"
+      "sha256": "7e985ef7e98996977c9d6ed1f9f2bc940cc13fd2f1a40ffebd438263439a881f",
+      "size": 19443,
+      "normalized_sha256": "7e985ef7e98996977c9d6ed1f9f2bc940cc13fd2f1a40ffebd438263439a881f"
     },
     "app/server/backup-jobs.js": {
       "role": "index",
-      "sha256": "f6a575a7b9c5dd94131ca4bd9a26870ab40bb3c5bfbc5fc8a7149f9eaf0ac593",
-      "size": 22207,
-      "normalized_sha256": "f6a575a7b9c5dd94131ca4bd9a26870ab40bb3c5bfbc5fc8a7149f9eaf0ac593"
+      "sha256": "fce28bffb14018c658cc2edb0b2c9e42cafe8d04c533476d39ae5d5084a0ec5e",
+      "size": 22420,
+      "normalized_sha256": "fce28bffb14018c658cc2edb0b2c9e42cafe8d04c533476d39ae5d5084a0ec5e"
     },
     "app/server/backup-worker.js": {
       "role": "index",
@@ -875,9 +875,9 @@
     },
     "app/test/backup-transfer.test.mjs": {
       "role": "index",
-      "sha256": "f5d24a2627774d65dd6830aa341c2b750cb44bea0d358c1aa38c35e54064d461",
-      "size": 26859,
-      "normalized_sha256": "f5d24a2627774d65dd6830aa341c2b750cb44bea0d358c1aa38c35e54064d461"
+      "sha256": "aaa3a7c7ffebaf7964b777368cfae39cb26d08108665be3b6650c311bfa887ba",
+      "size": 28948,
+      "normalized_sha256": "aaa3a7c7ffebaf7964b777368cfae39cb26d08108665be3b6650c311bfa887ba"
     },
     "app/test/maintenance-client.test.mjs": {
       "role": "index",
@@ -1006,15 +1006,15 @@
     },
     "requirements/CHANGELOG.md": {
       "role": "index",
-      "sha256": "ab02f1843b93fa6869c6adb7f400be8fc01adbabed8c6b724b8c72ca0a11268c",
-      "size": 62485,
-      "normalized_sha256": "ab02f1843b93fa6869c6adb7f400be8fc01adbabed8c6b724b8c72ca0a11268c"
+      "sha256": "842d62ae31bca6616d571371a4c21335021bb588fe7009c45334597bf1279044",
+      "size": 62744,
+      "normalized_sha256": "842d62ae31bca6616d571371a4c21335021bb588fe7009c45334597bf1279044"
     },
     "requirements/CURRENT.md": {
       "role": "index",
-      "sha256": "3e0e7f7547086c17ca3c29d36ec35ed8812106c83d6c3f7ccdc6254b0e850ad0",
-      "size": 70260,
-      "normalized_sha256": "3e0e7f7547086c17ca3c29d36ec35ed8812106c83d6c3f7ccdc6254b0e850ad0"
+      "sha256": "ef38da91fc000743f012799143b7d5d2ae11d3a26b3ea0571fb154625f83337d",
+      "size": 70482,
+      "normalized_sha256": "ef38da91fc000743f012799143b7d5d2ae11d3a26b3ea0571fb154625f83337d"
     },
     "requirements/EXTENSION.md": {
       "role": "index",
@@ -1210,9 +1210,9 @@
     },
     "requirements/research/2026-12-20_备份导入导出安全审计.md": {
       "role": "index",
-      "sha256": "498c03b0a830f7ab8f02341c1efc24d1eeaa6f5fc60a2a17d8d0493dcdd33cad",
-      "size": 14231,
-      "normalized_sha256": "498c03b0a830f7ab8f02341c1efc24d1eeaa6f5fc60a2a17d8d0493dcdd33cad"
+      "sha256": "13f476d13b9e91807c54a401db22669acf5ec415f7ac00668d3e5de4f9fb9914",
+      "size": 15355,
+      "normalized_sha256": "13f476d13b9e91807c54a401db22669acf5ec415f7ac00668d3e5de4f9fb9914"
     },
     "scripts/check-production.sh": {
       "role": "index",

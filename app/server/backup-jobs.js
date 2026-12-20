@@ -85,7 +85,7 @@ export function createBackupJobs({root,mediaRoot,maintenance,transcodes,db,dbPat
   }
   const finalPath=f=>{if(!["blobs","thumbs"].includes(f.variant)||!KEY.test(f.key))throw fail("媒体日志无效");return path.join(mediaRoot,f.variant,f.key);};
   const stagePath=(job,f)=>path.join(mediaRoot,".imports",job.id,f.variant,f.key);
-  async function reconcile(job){
+  async function reconcile(job,cause=null){
     if(!db||!job.intentVersion)throw fail("任务恢复证据不足","RECOVERY_REQUIRED");
     const commit=db.prepare("SELECT result_json FROM backup_commits WHERE job_id=?").get(job.id);
     for(const f of job.newFiles??[]){
@@ -100,7 +100,11 @@ export function createBackupJobs({root,mediaRoot,maintenance,transcodes,db,dbPat
     }
     await removeDir(path.join(mediaRoot,".imports",job.id),path.join(mediaRoot,".imports"));
     if(commit){job.result=JSON.parse(commit.result_json);job.state=job.stage="completed";delete job.errorCode;delete job.errorMessage;}
-    else{job.state=job.stage="failed";job.errorCode="IMPORT_INTERRUPTED";job.errorMessage="导入未提交，新增文件已安全回收";}
+    else{
+      job.state=job.stage="failed";
+      if(cause){job.errorCode=cause.code??"BACKUP_FAILED";job.errorMessage=cause.message;}
+      else{job.errorCode="IMPORT_INTERRUPTED";job.errorMessage="导入未提交，新增文件已安全回收";}
+    }
     save(job);
   }
   let invalid=null;
@@ -144,8 +148,9 @@ export function createBackupJobs({root,mediaRoot,maintenance,transcodes,db,dbPat
         if(locked){await maintenance.waitForIdle();await transcodes.waitForIdle();}
         await work();
       }catch(error){
+        console.error(`[artdatabase] 备份任务失败 job=${job.id}:`,error);
         job.errorCode=error.code??"BACKUP_FAILED";job.errorMessage=error.message;
-        if(job.kind==="import"&&job.intentVersion){try{await reconcile(job);if(error.code==="IMPORT_REPORT_STALE"){delete job.intentVersion;delete job.plan;delete job.newFiles;job.errorCode=error.code;job.errorMessage=error.message;job.state=job.stage="awaiting_confirmation";save(job);}}catch{safe=false;job.state=job.stage="recovery_required";job.errorCode="RECOVERY_REQUIRED";save(job);}}
+        if(job.kind==="import"&&job.intentVersion){try{await reconcile(job,error);if(error.code==="IMPORT_REPORT_STALE"){delete job.intentVersion;delete job.plan;delete job.newFiles;job.errorCode=error.code;job.errorMessage=error.message;job.state=job.stage="awaiting_confirmation";save(job);}}catch{safe=false;job.state=job.stage="recovery_required";job.errorCode="RECOVERY_REQUIRED";save(job);}}
         else{job.state=job.stage="failed";save(job);}
       }finally{
         if(locked){if(safe){maintenance.finish(job.id);resume();}else maintenance.stage(job.id,"recovery_required");}

@@ -193,6 +193,30 @@ test("重启接回已完整发布的导出包，并清理旧版本遗留的导�
   }finally{a?.db.close();await rm(root,{recursive:true,force:true});}
 });
 
+test("大表扫描分页遍历完整，避免 Node 23 迭代期间语句被回收",async()=>{
+  const root=await mkdtemp(path.join(tmpdir(),"artdb-iterate-"));let a;
+  try{
+    a=await instance(root,"a");const insert=a.db.prepare("INSERT INTO assets(id,name,file_name) VALUES(?,?,?)");
+    a.db.exec("BEGIN");for(let i=0;i<10000;i++)insert.run(`bulk-${i}`,`bulk ${i}`,`bulk-${i}.bin`);a.db.exec("COMMIT");
+    const before=fingerprint(a.db);assert.match(before,/^[a-f0-9]{64}$/);
+    a.db.prepare("UPDATE assets SET name='changed-last' WHERE id='bulk-9999'").run();
+    assert.notEqual(fingerprint(a.db),before,"遍历不能提前结束或漏掉尾部记录");
+  }finally{a?.db.close();await rm(root,{recursive:true,force:true});}
+});
+
+test("导入应用失败时保留真实错误，不被回滚结果覆盖",async()=>{
+  const root=await mkdtemp(path.join(tmpdir(),"artdb-import-cause-"));let a,b;
+  try{
+    a=await instance(root,"a");b=await instance(root,"b");a.db.exec("INSERT INTO projects(id,name) VALUES('p','P')");await asset(a,"image","red");a.db.prepare("INSERT INTO project_assets(project_id,asset_id) VALUES('p','image')").run();
+    const storageKey=a.db.prepare("SELECT storage_key FROM assets WHERE id='image'").get().storage_key;
+    const ex=a.jobs.startExport("cause-export-1",{type:"all"});await a.jobs.waitForIdle();const job=await upload(b,a.jobs.file(ex.id),"cause-upload-1");
+    await writeFile(path.join(b.jobsRoot,job.id,"extracted","media","blobs",storageKey),Buffer.from("tampered-after-validation"));
+    b.jobs.apply(job.id,choices(job));await b.jobs.waitForIdle();const failed=b.jobs.get(job.id);
+    assert.equal(failed.state,"failed");assert.equal(failed.errorCode,"BACKUP_INVALID");assert.match(failed.errorMessage,/已校验媒体在导入前发生变化/);
+    assert.equal(b.db.prepare("SELECT COUNT(*) AS n FROM assets").get().n,0);assert.equal(b.db.prepare("SELECT COUNT(*) AS n FROM projects").get().n,0);assert.equal(b.maintenance.snapshot().active,false);
+  }finally{a?.db.close();b?.db.close();await rm(root,{recursive:true,force:true});}
+});
+
 test("ZIP拒绝重复路径、符号链接、过高压缩比与路径穿越",async()=>{
   const root=await mkdtemp(path.join(tmpdir(),"artdb-zip-"));
   const pack=async(name,add)=>{const file=path.join(root,name+".zip"),zip=new yazl.ZipFile();const done=pipeline(zip.outputStream,createWriteStream(file));add(zip);zip.end({forceZip64Format:true});await done;return file;};
