@@ -1,4 +1,6 @@
 "use client";
+import { apiRequest, observeMaintenance, waitForMaintenanceEnd, assertMaintenanceAllowed } from "./api";
+import { getMaintenance } from "./maintenanceState.js";
 
 import { AlertTriangle, Check, FileImage, LoaderCircle, Sparkles, Upload, X } from "lucide-react";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -19,15 +21,21 @@ type PreparedFile = {
 const MAX_TAGS = 50;
 
 /** XHR 上传并回报进度（fetch 不提供上传进度事件）。 */
-function uploadWithProgress(form: FormData, onProgress: (fraction: number) => void): Promise<Response> {
+async function uploadWithProgress(form: FormData, onProgress: (fraction: number) => void): Promise<Response> {
+  const epoch=getMaintenance().dataEpoch;
+  await waitForMaintenanceEnd();
+  assertMaintenanceAllowed("/api/uploads");
+  if(epoch!==getMaintenance().dataEpoch) throw new Error("数据已更新，请刷新页面");
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/uploads");
+    if(epoch) xhr.setRequestHeader("X-ArtDB-Data-Epoch",epoch);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
     };
     xhr.onload = () => {
-      resolve(new Response(xhr.responseText, { status: xhr.status, headers: { "Content-Type": "application/json" } }));
+      const response = new Response(xhr.responseText, { status: xhr.status, headers: { "Content-Type": "application/json" } });
+      void observeMaintenance(response).then(() => resolve(response), reject);
     };
     xhr.onerror = () => reject(new Error("网络错误，上传中断"));
     xhr.send(form);
@@ -48,7 +56,7 @@ async function prepareFile(file: File, projectId: string): Promise<PreparedFile>
     height = bitmap.height;
     bitmap.close();
   }
-  const response = await fetch("/api/uploads/check", {
+  const response = await apiRequest("/api/uploads/check", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ sha256: hash, projectId }),
@@ -112,7 +120,7 @@ export function UploadModal({
     }
     setBusy(true);
     try {
-      const response = await fetch("/api/project-assets", {
+      const response = await apiRequest("/api/project-assets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ projectId, assetId }),
@@ -138,7 +146,7 @@ export function UploadModal({
     try {
       const form = new FormData();
       form.set("file", file);
-      const response = await fetch("/api/uploads/ai-tags", { method: "POST", body: form });
+      const response = await apiRequest("/api/uploads/ai-tags", { method: "POST", body: form });
       if (response.status === 401) notifyUnauthorized();
       const data = await response.json() as { tags?: string[]; reused?: number; created?: number; error?: string };
       if (!response.ok) throw new Error(data.error || "AI 打标失败");

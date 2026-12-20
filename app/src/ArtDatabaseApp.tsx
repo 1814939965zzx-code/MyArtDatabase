@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { apiFetch } from "./api";
+import { BackupPreparationModal } from "./MaintenanceGate";
 import { isVideoMime, transcodePercent, useTranscodePolling, videoStatusOf } from "./assetMedia";
 import type { SessionUser } from "./AuthGate";
 import { AccountSettingsModal } from "./AccountSettingsModal";
@@ -158,6 +159,7 @@ export function ArtDatabaseApp({ user, onLogout }: { user: SessionUser; onLogout
   const [libraryAssets, setLibraryAssets] = useState<LibraryAsset[]>([]);
   const [trashAssets, setTrashAssets] = useState<TrashedAsset[]>([]);
   const [activeArea, setActiveArea] = useState<"home" | "library" | "project" | "trash" | "archived" | "components">("home");
+  const [backupsOpen, setBackupsOpen] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [previewPage, setPreviewPage] = useState<PreviewPage | null>(null);
@@ -1547,6 +1549,7 @@ export function ArtDatabaseApp({ user, onLogout }: { user: SessionUser; onLogout
               role={currentUser.role}
               onAction={(action) => {
                 if (action === "account") setAccountOpen(true);
+                else if (action === "backups") setBackupsOpen(true);
                 else if (action === "tokens") setTokenSettingsOpen(true);
                 else if (action === "members") setUserManagerOpen(true);
                 else if (action === "loginAnnouncement") openAnnouncementPanel("login");
@@ -1561,6 +1564,7 @@ export function ArtDatabaseApp({ user, onLogout }: { user: SessionUser; onLogout
           </div>
         </header>
 
+        {backupsOpen ? <BackupPreparationModal onClose={() => setBackupsOpen(false)} /> : null}
         {announcement?.enabled && announcement.text.trim() && !announcementDismissed ? (
           <AnnouncementBanner
             text={announcement.text}

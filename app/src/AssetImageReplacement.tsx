@@ -1,4 +1,5 @@
 "use client";
+import { apiRequest } from "./api";
 
 import { AlertTriangle, ClipboardPaste, ImagePlus, LoaderCircle, RotateCcw, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -145,7 +146,7 @@ export function AssetImageReplacement({
     onBusyChange(true);
     setError("");
     try {
-      const response = await fetch("/api/assets/image", { method: "POST", body: form });
+      const response = await apiRequest("/api/assets/image", { method: "POST", body: form });
       if (response.status === 401) notifyUnauthorized();
       const data = await response.json() as { error?: string };
       if (!response.ok) throw new Error(data.error || "替换素材失败");

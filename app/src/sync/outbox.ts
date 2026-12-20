@@ -11,6 +11,8 @@
  * - 其它（网络/5xx）：指数退避重试，状态转 offline。
  */
 
+import { getMaintenance, subscribeMaintenance } from "../maintenanceState.js";
+
 export type OutboxStatus = "synced" | "saving" | "offline";
 
 export type OutboxOp = "insert" | "update" | "delete";
@@ -44,6 +46,8 @@ const BACKOFF_MS = [1000, 2000, 4000, 8000, 16000, 30000];
 export type Outbox<P> = ReturnType<typeof createOutbox<P>>;
 
 export function createOutbox<P>(options: Options<P>) {
+  const epoch = getMaintenance().dataEpoch;
+  if (epoch) options = {...options,storageKey:`${options.storageKey}:epoch:${epoch}`};
   const pending = new Map<string, Entry<P>>();
   let status: OutboxStatus = "synced";
   let seqCounter = 0;
@@ -65,7 +69,7 @@ export function createOutbox<P>(options: Options<P>) {
   }
 
   function schedule(delay = 150) {
-    if (disposed || scheduleTimer !== null) return;
+    if (disposed || getMaintenance().active || scheduleTimer !== null) return;
     scheduleTimer = window.setTimeout(() => {
       scheduleTimer = null;
       void drain();
@@ -73,7 +77,7 @@ export function createOutbox<P>(options: Options<P>) {
   }
 
   function scheduleRetry() {
-    if (disposed || retryTimer !== null) return;
+    if (disposed || getMaintenance().active || retryTimer !== null) return;
     const delay = BACKOFF_MS[Math.min(attempts - 1, BACKOFF_MS.length - 1)] ?? 30000;
     retryTimer = window.setTimeout(() => {
       retryTimer = null;
@@ -115,10 +119,10 @@ export function createOutbox<P>(options: Options<P>) {
   }
 
   async function drain(): Promise<void> {
-    if (disposed || draining) return;
+    if (disposed || draining || getMaintenance().active) return;
     draining = true;
     try {
-      while (pending.size && !disposed) {
+      while (pending.size && !disposed && !getMaintenance().active) {
         const batch = [...pending.values()].slice(0, maxBatch);
         let result: OutboxResult<P>;
         try {
@@ -146,7 +150,7 @@ export function createOutbox<P>(options: Options<P>) {
         saveDraft();
         setStatus(pending.size ? "saving" : "synced");
       }
-      setStatus("synced");
+      setStatus(pending.size ? "offline" : "synced");
     } finally {
       draining = false;
     }
@@ -170,6 +174,7 @@ export function createOutbox<P>(options: Options<P>) {
 
   function dispose() {
     disposed = true;
+    unsubscribeMaintenance();
     window.removeEventListener("online", onOnline);
     if (scheduleTimer !== null) window.clearTimeout(scheduleTimer);
     if (retryTimer !== null) window.clearTimeout(retryTimer);
@@ -187,6 +192,19 @@ export function createOutbox<P>(options: Options<P>) {
   /** 浏览器恢复网络时立即补传，不用等退避计时。 */
   const onOnline = () => retryNow();
   window.addEventListener("online", onOnline);
+
+  const unsubscribeMaintenance = subscribeMaintenance(() => {
+    if (getMaintenance().stale || (epoch && epoch !== getMaintenance().dataEpoch)) {
+      saveDraft(); dispose(); return;
+    }
+    if (getMaintenance().active) {
+      if (scheduleTimer !== null) window.clearTimeout(scheduleTimer);
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      scheduleTimer = retryTimer = null;
+      saveDraft();
+      if (pending.size) setStatus("offline");
+    } else if (pending.size) schedule();
+  });
 
   publish();
 

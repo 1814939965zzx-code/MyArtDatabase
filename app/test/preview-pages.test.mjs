@@ -21,6 +21,18 @@ function client(db) {
   };
 }
 
+test("v9旧库幂等补维度说明列，已有说明不被覆盖",()=>{
+  const db=openDatabase(":memory:");
+  try{
+    db.exec("INSERT INTO projects(id,name) VALUES('p','P');INSERT INTO preview_pages(id,project_id,name) VALUES('page','p','Page');INSERT INTO preview_dimensions(id,page_id,left_label,right_label,sort_order) VALUES('d','page','左','右',0);ALTER TABLE preview_dimensions DROP COLUMN description");
+    migratePreviewPages(db);
+    assert.equal(db.prepare("SELECT description FROM preview_dimensions WHERE id='d'").get().description,"");
+    db.prepare("UPDATE preview_dimensions SET description=? WHERE id='d'").run("原有说明");migratePreviewPages(db);migratePreviewPages(db);
+    assert.equal(db.prepare("SELECT description FROM preview_dimensions WHERE id='d'").get().description,"原有说明");
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version,9);
+  }finally{db.close();}
+});
+
 test("旧项目迁移保留素材、维度、坐标且重开幂等，不复活已删除的 Page", async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "artdb-pages-migration-"));
   const file = path.join(dir, "app.db");

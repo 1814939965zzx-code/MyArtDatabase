@@ -11,7 +11,7 @@
     "build": "vite build",
     "start": "node server/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test test/preview-pages.test.mjs test/preview-grid.test.mjs test/preview-scale.test.mjs test/viewport-gestures.test.mjs test/sync-merge.test.mjs test/sync-outbox.test.mjs test/announcement-scopes.test.mjs && node test/api-smoke.mjs"
+    "test": "node --experimental-strip-types --test test/preview-pages.test.mjs test/preview-grid.test.mjs test/preview-scale.test.mjs test/viewport-gestures.test.mjs test/sync-merge.test.mjs test/sync-outbox.test.mjs test/announcement-scopes.test.mjs test/maintenance.test.mjs test/maintenance-client.test.mjs test/backup-transfer.test.mjs && node test/api-smoke.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^2.0.1",
@@ -21,7 +21,9 @@
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "sharp": "^0.33.5",
-    "tailwind-merge": "^3.7.0"
+    "tailwind-merge": "^3.7.0",
+    "yauzl": "3.4.0",
+    "yazl": "3.3.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.2.1",

@@ -1,4 +1,5 @@
 "use client";
+import { apiRequest } from "./api";
 
 import {
   AlertTriangle,
@@ -57,7 +58,7 @@ export type LibraryAsset = {
 };
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
+  const response = await apiRequest(url, {
     ...init,
     headers: { "Content-Type": "application/json", ...init?.headers },
   });

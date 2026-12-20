@@ -6,6 +6,16 @@ import vm from 'node:vm';
 const contentSource = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
 const backgroundSource = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
 const noop = () => {};
+
+test('导入切换代次后扩展旧面板始终携带原代次，不自动重放或换新代次', async()=>{
+  const calls=[];
+  const context=vm.createContext({Headers,URL,chrome:{runtime:{onInstalled:{addListener:noop},onStartup:{addListener:noop},onMessage:{addListener:noop}},contextMenus:{removeAll:noop,onClicked:{addListener:noop}}},
+    fetch:async(url,init)=>{calls.push({url,epoch:init.headers.get('X-ArtDB-Data-Epoch')});return init.headers.get('X-ArtDB-Data-Epoch')==='old'?Response.json({error:'数据已更新，请重新采集',code:'DATA_EPOCH_MISMATCH'},{status:409}):Response.json({ok:true});}});
+  vm.runInContext(backgroundSource,context);
+  for(let i=0;i<2;i++)await assert.rejects(context.api('http://test','token','/api/uploads',{method:'POST'},'old'),e=>e.status===409);
+  assert.equal(calls.length,2);assert.ok(calls.every(c=>c.epoch==='old'));
+  await context.api('http://test','token','/api/uploads',{method:'POST'},'new');assert.equal(calls[2].epoch,'new');
+});
 const rect = (left = 431, top = 288, width = 468, height = 468) => ({
   left, top, width, height, right: left + width, bottom: top + height,
 });

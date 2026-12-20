@@ -1,4 +1,5 @@
 "use client";
+import { apiRequest } from "./api";
 
 /* eslint-disable react-hooks/exhaustive-deps, react-hooks/set-state-in-effect */
 
@@ -125,7 +126,7 @@ function textDisplayStyle(payload: TextPayload | null, fallbackColor: string): C
 }
 
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, { ...init, headers: { "Content-Type": "application/json", ...init?.headers } });
+  const response = await apiRequest(url, { ...init, headers: { "Content-Type": "application/json", ...init?.headers } });
   if (response.status === 401) notifyUnauthorized();
   const data = await response.json() as T & { error?: string };
   if (!response.ok) throw new Error(data.error || "请求失败");

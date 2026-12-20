@@ -2,10 +2,10 @@
 
 ===C:/Apps/MyArtDatabase-main/===
 .gitattributes[CG5T]: F:强制全仓库文本以 LF 检出，供 AOCI 按原始字节比对基线 | R:- | A:* text=auto eol=lf | S:换行重写会让 AOCI 基线把整棵树判为 stale，必须始终保持 LF
-.gitignore[CC5T]: F:排除依赖、构建产物、运行数据以及机器绑定的 AOCI 与工具链文件 | R:- | A:- | S:.tools/.tmp/.codex 必须在首次 scan 前忽略；app/dist 与 data 永不提交
+.gitignore[CC5T]: F:排除依赖、构建产物、业务数据和机器绑定运行资产 | R:- | A:- | S:首次扫描前忽略工具链；dist、data及backup-jobs运行记录永不提交
 .mise.toml[FV3T]: F:固定 mise 使用的 Node.js 主版本为 24 | R:code:app/package.json | A:[tools] node | S:Node 低于 23.4 无法使用 node:sqlite，应用会直接启动失败
-AGENTS.md[SG8M]: F:仓库Agent工作规范、信息权威顺序、入口映射与AOCI认知维护合同 | R:code:requirements/CURRENT.md,code:BUILD.md | A:- | S:先读CURRENT并保留已有改动；历史文档非当前需求；AOCI按机器批次维护；压缩后完整重载认知；前端至少typecheck、后端至少test、跨层三项验证
-BUILD.md[SO7S]: F:生产部署、首次初始化、日常发布与只读巡检的操作手册 | R:code:scripts/deploy.sh,code:scripts/setup-server.sh,code:scripts/check-production.sh | A:setup-server.sh,deploy.sh,check-production.sh | S:生产数据固定在 /var/lib/artdatabase；禁止 git clean、rm -rf 仓库、nohup 另起服务
+AGENTS.md[SG8M]: F:工程规范、现行事实入口、备份模块分工与AOCI维护合同 | R:code:requirements/CURRENT.md,code:BUILD.md | A:- | S:保留已有改动，跨层三项验证；维护排空不持媒体锁，坏日志不强解锁。原始代次保护且扩展0.1.5同步升级；备份展示与请求分离，设计示例不调用业务接口
+BUILD.md[SO7S]: F:初始化、部署巡检及备份导入还原演练操作手册 | R:code:scripts/deploy.sh,code:scripts/setup-server.sh,code:scripts/check-production.sh | A:setup-server.sh,deploy.sh,check-production.sh | S:生产数据固定/var/lib/artdatabase；任务默认backup-jobs保留7天，空间与Linux恢复待P6验收；冲突保留日志和.imports，不删记录强解锁
 README.md[SG6T]: F:项目快速入口，概述产品能力、技术结构与本地启动方式 | R:code:AGENTS.md,code:requirements/CURRENT.md | A:- | S:只做入口，不复制完整需求或部署说明；规则以 CURRENT.md 为准
 
 ===C:/Apps/MyArtDatabase-main/.figma/make/===
@@ -16,33 +16,40 @@ install[XV3T]: F:在 app 目录执行 npm ci 安装锁定依赖 | R:code:app/pac
 
 ===C:/Apps/MyArtDatabase-main/app/===
 index.html[EU5T]: F:Vite 入口 HTML：挂载 #root、加载 main.tsx，并声明标题、favicon 与 theme-color | R:code:app/src/main.tsx,code:app/public/favicon.svg | A:- | S:构建后由服务端把未匹配路径回退到该文件；图标同时提供 svg/32px png/apple-touch；title 为 Art Database · 视觉素材工作台
-package-lock.json[CV4L]: F:锁定全部 npm 依赖的精确版本与完整性哈希 | R:code:app/package.json | A:- | S:部署以锁文件哈希判断是否重装依赖；sharp/ffmpeg-static 变化会触发重装
-package.json[FV6T]: F:声明Node运行版本、依赖和开发构建检查脚本 | R:code:app/package-lock.json,code:app/server/index.js | A:npm run dev,npm run build,npm start,npm run typecheck,npm test | S:start不构建前端；test先跑七组单元测试再跑真实服务API冒烟；Node至少23.4
+package-lock.json[CV4L]: F:锁定npm依赖版本和完整性，含ZIP64归档库及其传递依赖 | R:code:app/package.json | A:- | S:部署依赖指纹包含锁文件；归档新增yauzl3.4.0/yazl3.3.1，未顺带升级其他依赖
+package.json[FV6T]: F:声明Node运行时、应用依赖与开发验证命令 | R:code:app/package-lock.json,code:app/server/index.js | A:npm run dev,npm run build,npm start,npm run typecheck,npm test | S:Node至少23.4；start不构建；test含备份往返与崩溃测试再跑真实HTTP冒烟
 tsconfig.json[FV5T]: F:TypeScript 配置：strict、bundler 解析、react-jsx 与仅检查 src | R:code:app/package.json | A:npm run typecheck | S:noEmit 只做类型检查；include 仅 src，测试与脚本不参与
 vite.config.ts[FV6T]: F:Vite 配置：React 与 Tailwind v4 插件、开发期轮询监听 | R:code:app/package.json,code:app/index.html,code:app/src/globals.css | A:vite build,vite dev | S:监听使用 300ms 轮询，适配容器与网络盘环境
 
 ===C:/Apps/MyArtDatabase-main/app/server/===
 ai.js[IA7L]: F:AI服务配置、OpenAI兼容调用和图片标签两轮复用裁决 | R:code:app/server/tags.js,code:app/server/routes.js | A:readAiConfig,saveAiConfig,tagAssetWithAi,suggestTagsForUpload,testAiConnection,listAiModels | S:环境变量逐项优先，key只回显尾号；图片压至1024 JPEG；最多30个AI标签并入50上限，已有优先；第二轮失败退为新建；上传建议不落库
 auth.js[CI8M]: F:密码 scrypt 哈希、Cookie 会话、游客只读 cookie、插件令牌解析与登录审计 | R:code:app/server/db.js,code:app/server/routes.js | A:hashPassword,verifyPassword,createSession,resolveUser,guestCookieHeader,resolveUserFromToken | S:真实会话优先，无有效会话时回退游客 cookie；游客仅凭 cookie 浏览，写请求由 routes 统一 403；令牌只存 SHA-256 哈希；停用用户立即失效全部会话；Cookie 为 HttpOnly 且 SameSite=Lax
-db.js[PD9L]: F:初始化 SQLite 表、兼容迁移、公告分域迁移与可选开发示例 | R:code:app/server/preview-pages.js,code:app/server/tags.js | A:openDatabase | S:外键开启；生产默认不写示例；旧公告只迁到 login 并删除旧键，global 不继承；迁移不得降低 user_version；归档只补 archived_at，不移除引用；assets 幂等补 source/transcoded 哈希列并用旧 sha 回填视频 source
-index.js[EG8S]: F:单进程 HTTP 入口：装配数据库与存储、转发 /api/*、托管 dist 静态页并写出响应 | R:code:app/server/routes.js,code:app/server/db.js,code:app/server/storage.js,code:app/server/transcode.js | A:启动参数 --dev；环境变量 PORT,DB_PATH,STORE_ROOT,SEED_DEMO | S:生产不构建前端，dist 缺失时返回构建提示；静态路径必须限制在 dist 根内；多值 Set-Cookie 用 getSetCookie 数组写出，不能被 Headers.forEach 合并
-preview-pages.js[DB8M]: F:维度Page模型、迁移、素材引用、pin与五心评分及坐标接口 | R:code:app/server/db.js,code:app/server/routes.js | A:migratePreviewPages,createPreviewPage,handlePreviewPages | S:版本检查前幂等补列，旧Like原子迁为1心；评分0～5按Page素材保存，兼容布尔liked；同分序号在事务内取Page最大值加1，重复评分也更新；非法混合请求不部分写入且成功增revision；坐标批量最多200条，逐素材失败
-routes.js[EN9L]: F:API鉴权及素材、项目、画板、账号、公告、标签与AI服务分发 | R:code:app/server/auth.js,code:app/server/db.js,code:app/server/preview-pages.js,code:app/server/storage.js,code:app/server/ai.js,code:app/server/tags.js | A:handleApi | S:Bearer优先Cookie；公开健康检查、公告读取及登录初始化；游客仅GET/HEAD，退出例外；成员管理、AI配置和公告写入限管理员；公告login/global独立，默认login；归档不删素材；永久删除才清磁盘；重复检测用source哈希；管理员哈希校验含回收站、单任务互斥，替换遇校验409，按记录快照条件写回
+db.js[PD9L]: F:初始化SQLite、兼容迁移、公告分域、哈希列与备份运行结构 | R:code:app/server/preview-pages.js,code:app/server/tags.js,code:app/server/data-epoch.js | A:openDatabase | S:外键开启；生产默认不写示例；旧公告只迁login不继承global；不降低user_version。归档只补列保引用；视频旧sha回填source。备份代次与提交标记幂等建表，非包内业务表
+index.js[EG8M]: F:装配HTTP服务、业务代次门禁、媒体与持久备份任务并安全停机 | R:code:app/server/routes.js,code:app/server/backup-jobs.js,code:app/server/transcode.js | A:--dev;PORT,DB_PATH,STORE_ROOT,SEED_DEMO;BACKUP_JOBS_DIR,BACKUP_JOB_RETENTION_DAYS,BACKUP_DISK_RESERVE_BYTES | S:生产不构建；监听前等任务恢复，未决维护不重置转码。真实服务强制代次；停机停止派发，等HTTP/转码/备份后关库，保留多Set-Cookie
+preview-pages.js[DB8M]: F:独立Page维度模型、兼容迁移、素材引用及评分坐标接口 | R:code:app/server/db.js,code:app/server/routes.js | A:migratePreviewPages,createPreviewPage,handlePreviewPages | S:版本检查前幂等补列，description新库默认空、旧值不覆盖以兼容备份；旧Like原子迁1心，评分0～5按Page保存，同分序号事务分配。混合非法请求不部分写；坐标批量最多200条逐素材失败
+routes.js[EN9L]: F:分发鉴权业务API、维护准入、全局代次与管理员备份生命周期接口 | R:code:app/server/auth.js,code:app/server/backup-jobs.js,code:app/server/data-epoch.js,code:app/server/preview-pages.js | A:handleApi | S:备份拒绝任何Authorization且只收管理员Cookie，下载亦鉴权；原始ZIP流不走formData。维护阻止业务读写/成员游客登录，保留管理员登录与进度。有效用户业务写缺失或旧代次409，游客仍403；计数覆盖异步副作用。重复上传查source，校验含回收站
 storage.js[PD7S]: F:本地磁盘素材存储：原图与视频落盘、生成 WebP 缩略图并管理存储键 | R:code:app/server/routes.js,code:app/server/transcode.js,code:app/server/index.js | A:createLocalDiskStore,StorageError | S:缩略图最长边不超过 900；路径必须限制在存储根内；替换时先写新文件再切换记录；commitVideo 流式计算转码后 sha256
 tags.js[DB7S]: F:标签字典与素材-标签关联的共享读写、归一化与合并 | R:code:app/server/db.js,code:app/server/routes.js,code:app/server/ai.js | A:normalizeTag,findOrCreateTag,replaceAssetTags,mergeTags,listTags,getAssetTagNames | S:单素材标签上限 50；重命名、合并、删除对所有项目全局生效
-transcode.js[MP7M]: F:视频转码队列：单并发 ffmpeg 转码为低码率 H.264、抽帧并推进状态 | R:code:app/server/storage.js,code:app/server/db.js,code:app/server/routes.js | A:enqueueVideoTranscode,resetStaleTranscodes | S:转码成功且数据库切换后才删除原文件；失败保留原文件；重启把 processing 重置为 failed；提交经媒体写锁，校验期间等待；成功后 sha/transcoded 写磁盘哈希，source 保留转码前
+transcode.js[MP7M]: F:单并发视频转码、抽帧、三哈希更新及维护期派发暂停协调 | R:code:app/server/storage.js,code:app/server/db.js,code:app/server/media-maintenance.js | A:enqueueVideoTranscode,resetStaleTranscodes,pauseTranscodes,waitForTranscodesIdle | S:暂停可嵌套，活动任务继续完成且不强杀；排空只等活动不等暂停队列。媒体锁保护提交；source保留原哈希，成功更新当前与转码后哈希
 media-maintenance.js[MR4T]: F:哈希校验与媒体写入的进程内互斥队列 | R:code:app/server/routes.js,code:app/server/transcode.js | A:isHashVerificationRunning,withHashVerification,withMediaWrite | S:单任务校验；校验期间替换立即失败、转码提交排队；写操作共享队列避免旧哈希覆盖
+backup-jobs.js[AR9M]: F:持久备份任务、流式接收、维护协作、自动备份及媒体与导出包恢复 | R:code:app/server/backup-worker.js,code:app/server/maintenance.js,code:app/server/backup-import.js,code:app/server/backup-export.js | A:createBackupJobs | S:任务键幂等且单任务；锁站排空后重核指纹，覆盖前备份失败即停。每条新素材用独立存储键，同内容按inode硬链接，避免替换/删除/转码互扰；媒体意图先落盘，提交标记定完成，否则仅在证明无引用且硬链接归属时回收。重启接回已完整发布的导出ZIP并清理旧快照；坏日志或未知任务保持维护，默认保留7天。
+maintenance.js[MR8T]: F:维护准入、在途写入排空及含全局代次的脱敏状态和503响应 | R:code:app/server/routes.js,code:app/server/backup-jobs.js | A:createMaintenance | S:begin同步拒绝新准入，release幂等，零计数才唤醒；不持媒体锁。全局代次可公开，jobId只给管理员，结束须匹配任务身份
+backup-archive.js[PR8T]: F:流式ZIP64归档、受限解压、文件哈希和磁盘同步工具 | R:code:app/server/backup-export.js,code:app/server/backup-import.js | A:writeArchive,extractArchive,hashFile,requireSpace,syncFile,syncDirectory | S:媒体STORE，DB压缩；仅清单/DB/合法媒体路径，拒绝重名、链接、加密和异常解压量。清单16MiB、100万条目、压缩比1000；先同步part再发布
+backup-export.js[PD9T]: F:业务快照、媒体完整性校验与无账号中间库的备份包发布 | R:code:app/server/backup-archive.js,code:app/shared/backup-contracts.js,code:app/server/backup-import.js,code:app/server/backup-jobs.js | A:exportBackup,businessCopy,requiresThumbnail,columns,rows,insertRow | S:维护排空时从只读源直接复制13张业务表，不生成含账号快照；副本清账号关联和代次，排除回收站与已知示例并级联清理引用，不改源库。图片及ready视频缺缩略图拒绝，未完成视频才可省；哈希为空可补，已有不符拒绝；残余processing转failed。空间满足后发布ZIP，清理临时库失败记录告警。
+backup-import.js[PD9M]: F:备份可信结构校验、冲突报告、导入计划和保留素材记录的事务映射 | R:code:app/server/backup-export.js,code:app/server/backup-archive.js,code:app/server/data-epoch.js | A:validateBackup,buildReport,importPlan,commitImport,fingerprint | S:不执行包内DDL；维度说明由可信结构保留，失效Frame只在副本解除归属并保全坐标；图片和ready视频缺缩略图拒绝。每条源素材都新建记录并保留名称/标签/描述/维度，绝不按哈希合并；复用既有文件只由媒体准备硬链接完成。全跳过零写；同事务更新代次、提交标记和revision。
+backup-worker.js[AR8T]: F:在工作线程执行备份导出、校验或事务提交并节流回报进度 | R:code:app/server/backup-export.js,code:app/server/backup-import.js,code:app/server/backup-jobs.js | A:workerData.action,workerData.options | S:每线程独立SQLite连接；提交连接启用外键和FULL同步；主线程仍可查询维护进度，异常回传后由任务层恢复
+data-epoch.js[PR8T]: F:幂等初始化来源项目与运行代次列、全局代次和导入提交标记表 | R:code:app/server/db.js,code:app/server/backup-import.js | A:ensureBackupSchema,dataEpoch,changeDataEpoch | S:运行代次随机生成且不从备份继承；changeDataEpoch须在导入业务事务内调用，backup_commits与业务同事务提交
 
 ===C:/Apps/MyArtDatabase-main/app/src/===
 AccountSettingsModal.tsx[AU4T]: F:账号设置弹窗：修改显示名与密码，改密码需验证当前密码 | R:code:app/src/api.ts,code:app/src/AuthGate.tsx,code:app/src/components/account/AccountSettingsFields.tsx | A:AccountSettingsModal | S:改密码成功后其他会话失效；密码框可切换明文且不抢输入焦点；游客不显示该入口
-AiConfigModal.tsx[AA5M]: F:AI 服务配置弹窗：保存接口地址、key 与模型名，测试连接并列出可用模型 | R:code:app/src/api.ts,code:app/server/ai.js | A:AiConfigModal,AiConfigStatus | S:key 只显示尾号掩码；入口仅管理员可见，服务端同时校验
-AllAssetsView.tsx[AU7L]: F:全局素材网格筛选、详情切换、Metadata保存、图片替换及项目分配 | R:code:app/src/AssetMetadataEditor.tsx,code:app/src/AssetImageReplacement.tsx,code:app/src/components/library/AssetCardWidthControl.tsx,code:app/src/components/library/AssetDetailInfoTrigger.tsx | A:AllAssetsView | S:详情按打开时筛选顺序切换，切换和关闭前保存，失败保持打开；卡宽240～400共用偏好；游客隐藏写入口；处理中视频轮询；项目分配Shift点击按列表区间增/减，跳过已引用项目；管理员校验哈希包含回收站并提示跳过变更
+AiConfigModal.tsx[AA5M]: F:管理员AI服务配置、连接测试与可用模型列表弹窗 | R:code:app/src/api.ts,code:app/server/ai.js | A:AiConfigModal,AiConfigStatus | S:key仅回显尾号；通过apiRequest协调维护，服务端仍校验管理员
+AllAssetsView.tsx[AU7L]: F:全局素材筛选、详情与Metadata、替换、项目分配和管理员哈希校验 | R:code:app/src/AssetMetadataEditor.tsx,code:app/src/AssetImageReplacement.tsx,code:app/src/api.ts | A:AllAssetsView | S:切换或关闭详情先保存，失败保持；游客禁写；项目分配Shift区间跳过已引用；校验含回收站并提示记录变化；请求接入维护协调
 AnnouncementModal.tsx[AU4S]: F:按 login 或 global scope 编辑独立公告内容与开关 | R:code:app/src/components/account/AnnouncementFields.tsx,code:app/src/api.ts | A:AnnouncementModal,AnnouncementScope | S:关闭开关保留内容；两种 scope 独立请求与保存，单份上限2000字符
-ArtDatabaseApp.tsx[AB9L]: F:编排项目归档导航、素材库、维度Page、自由画板、详情、公告与账号流程 | R:code:app/src/DimensionPages.tsx,code:app/src/BoardView.tsx,code:app/src/AllAssetsView.tsx,code:app/src/sync/dimensionSync.ts,code:app/src/components/library/ImportFromLibraryModal.tsx | A:ArtDatabaseApp | S:进入项目默认维度预览；游客隐藏写入口并跳过坐标草稿；详情切换或关闭先保存；维度入口显示Page维度；永久删除等5秒后提交，可撤销；项目批量移除仅解除引用；全局公告关闭按版本缓存，Esc先浮层后专注；项目工作区注入 project-active 的 18/14px gutter，素材页与空态跟随该变量；项目素材页无标题，分类页签左、批量选择/标签管理/卡宽右，选择态同排；项目素材批量选择Shift按筛选区间增/减；管理员传入哈希校验入口；详情维度滑杆保存记录 before 并推入预览撤销栈，切换/关闭清空草稿
-AssetImageReplacement.tsx[AU6M]: F:素材图片替换组件：展示新旧图对比，支持 Ctrl/Command+Z 撤销待替换候选 | R:code:app/src/api.ts,code:app/src/assetMedia.ts,code:app/src/AssetMetadataEditor.tsx | A:AssetImageReplacement | S:确认后才上传替换；替换不改素材 ID、Metadata、项目引用与创建时间；游客只读时不渲染该组件
+ArtDatabaseApp.tsx[AB9L]: F:编排项目导航、素材、维度Page、画板、公告、账号及备份准备面板 | R:code:app/src/DimensionPages.tsx,code:app/src/BoardView.tsx,code:app/src/AllAssetsView.tsx,code:app/src/sync/dimensionSync.ts,code:app/src/MaintenanceGate.tsx | A:ArtDatabaseApp | S:默认维度预览，游客禁写；详情关闭先保存，维度滑杆接同一撤销栈。彻底删除延迟5秒可撤销，移除项目素材只解引用；全局公告关闭按版本缓存。工作区18/14px留白；Shift范围选择跳过禁选；备份入口仅打开准备检查面板，不执行导入导出
+AssetImageReplacement.tsx[AU6M]: F:素材替换候选预览、对比、撤销及确认上传 | R:code:app/src/api.ts,code:app/src/assetMedia.ts,code:app/src/AssetMetadataEditor.tsx | A:AssetImageReplacement | S:确认才上传；不改素材ID、Metadata及引用；游客不渲染；apiRequest等待维护结束并观察503
 AssetMetadataEditor.tsx[AU7M]: F:素材详情编辑器：名称、标签、描述、来源链接与备注，提供自动保存与只读展示 | R:code:app/src/api.ts,code:app/src/AssetImageReplacement.tsx,code:app/src/AllAssetsView.tsx,code:app/src/ArtDatabaseApp.tsx | A:AssetMetadataEditor,AssetMetadataEditorHandle,AssetMetadataUpdate | S:关闭、遮罩与 Esc 都先自动保存，失败保持打开；标签删除即时生效、关闭时统一结算；来源链接只接受 http/https；游客只读时禁用输入并隐藏标签增删、AI 打标与来源编辑
-AuthGate.tsx[EI9S]: F:登录与首次管理员创建、游客进入、会话加载及401过期回跳 | R:code:app/src/ArtDatabaseApp.tsx,code:app/src/api.ts,code:app/src/components/auth/AuthCard.tsx | A:AuthGate,SessionUser | S:未初始化时仅展示管理员设置；登录页公告读取 login scope，不能用站内 global 替代；401 清会话触发重新登录
-BoardView.tsx[AU8L]: F:自由画板的无限场景、Frame、图文元素、选择变换、撤销与本地优先同步 | R:code:app/src/sync/boardSync.ts,code:app/src/useViewportGestures.ts,code:app/src/AssetMetadataEditor.tsx | A:BoardView | S:Frame 固定尺寸且按真实交集归属；本地未同步元素不被服务器快照覆盖；游客禁写且不恢复草稿；操作撤销按 Page 保存，撤销前等待进行中的保存
+AuthGate.tsx[EI9S]: F:认证初始化、会话失效处理、全站维护门禁与代次变化后的刷新 | R:code:app/src/api.ts,code:app/src/useMaintenance.ts,code:app/src/MaintenanceGate.tsx | A:AuthGate,SessionUser | S:会话与维护已知才挂业务；维护冻结既有应用不卸载以防保存副作用，管理员新登录只看进度。退出取消等待请求；导入代次变化后刷新，sticky stale先阻断旧组件回写
+BoardView.tsx[AU8L]: F:自由画板场景、Frame图文元素、选择变换、撤销和本地优先同步 | R:code:app/src/sync/boardSync.ts,code:app/src/useViewportGestures.ts,code:app/src/AssetMetadataEditor.tsx,code:app/src/api.ts | A:BoardView | S:Frame按实际交集归属；未同步元素不被快照覆盖，游客不恢复草稿。撤销前等待保存；API请求接入维护观察和等待，不能绕过全站暂停
 DeletionToast.tsx[AU3T]: F:删除撤销条：展示已删除对象与剩余撤销秒数，提供撤销按钮 | R:code:app/src/ArtDatabaseApp.tsx | A:DeletionToast | S:删除已即时生效，5 秒内可撤销；倒计时结束不再提供撤销；维度撤销会恢复维度、选中轴与坐标快照
 DimensionControlsEditor.tsx[AU5T]: F:素材详情中展示Page维度滑杆并回调坐标编辑与保存 | R:code:app/src/dimensionScale.ts,code:app/src/ArtDatabaseApp.tsx | A:DimensionControlsEditor,DimensionControlsEditorHandle | S:缺值按500中点，步长5映射界面整数；busy或游客禁编辑；松手和失焦提交；dismissEditor兼容返回false
 DimensionEditorModal.tsx[AU5S]: F:编辑当前Page维度两端名称并提供删除入口 | R:code:app/src/ArtDatabaseApp.tsx | A:DimensionEditorModal | S:两端必填、trim后不同且各24字符；未修改直接关闭，保存失败保持弹窗；删除经父层提供5秒撤销
@@ -51,12 +58,12 @@ DimensionPreview.tsx[AB9L]: F:一至三维预览、网格格心吸附、扇形�
 HomeView.tsx[AU6T]: F:主页项目网格与空态，转发进入、新建、重命名、归档和删除操作 | R:code:app/src/components/home/ProjectCard.tsx,code:app/src/ArtDatabaseApp.tsx | A:HomeView,HomeProject | S:游客隐藏新建及卡片写入口；项目过滤由父层完成
 PasswordInput.tsx[CS5T]: F:兼容入口：从 ui/PasswordInput 转出密码输入组件 | R:code:app/src/ui/PasswordInput.tsx | A:PasswordInput | S:仅做 re-export，避免一次性改动调用点；实际行为在 ui/PasswordInput
 TagFilterBar.tsx[AU6T]: F:素材标签多选筛选条，默认两行、可展开收起且已选项排最前 | R:code:app/src/TagManager.tsx | A:TagFilterBar | S:选中多个标签按 OR 组合，并与关键词按 AND 组合
-TagManager.tsx[AB7L]: F:标签搜索、重命名、合并素材预览、延迟删除和未使用清理，提供管理员 AI 配置入口 | R:code:app/src/api.ts,code:app/src/AiConfigModal.tsx | A:TagManager,TagEntry | S:项目模式仅重命名和删除，但仍全局生效；删除立即隐藏并延迟5秒提交，关面板也兑现；重命名撞名等价合并；合并模式Shift按筛选区间增/减，保留标签被移出时清空
+TagManager.tsx[AB7L]: F:全局或项目标签搜索、重命名合并、延迟删除及AI配置入口 | R:code:app/src/api.ts,code:app/src/AiConfigModal.tsx | A:TagManager,TagEntry | S:项目模式限制入口但修改仍全局生效；删除延迟5秒，关面板也兑现；重名即合并，Shift区间选择；apiRequest暂停维护期提交
 TokenSettingsModal.tsx[AI6M]: F:插件令牌面板：生成、吊销、复制令牌，并给出浏览器扩展说明与下载入口 | R:code:app/src/api.ts | A:TokenSettingsModal | S:令牌明文只在生成时返回一次，数据库仅存哈希；列表展示创建与最后使用时间；游客入口隐藏
 TrashView.tsx[AD6S]: F:回收站筛选、单项和批量恢复及永久删除入口 | R:code:app/src/components/library/AssetCard.tsx,code:app/src/ArtDatabaseApp.tsx | A:TrashView,TrashedAsset | S:全选仅作用于筛选结果，批量操作包含仍选中的隐藏项；失效选中随素材刷新清理；实际恢复和删除由父层执行
-UploadModal.tsx[AU8M]: F:上传弹窗：文件/拖拽/粘贴、进度百分比、重复检测与上传前 Metadata 编辑 | R:code:app/src/api.ts,code:app/src/assetMedia.ts,code:app/src/ArtDatabaseApp.tsx | A:UploadModal | S:一次只传一张，取消不创建记录；上传前 AI 打标不落库；视频不显示 AI 打标入口
+UploadModal.tsx[AU8M]: F:单素材准备、查重、Metadata、AI建议和XHR上传进度 | R:code:app/src/api.ts,code:app/src/maintenanceState.js,code:app/src/assetMedia.ts | A:UploadModal | S:XHR捕获原始代次再等待维护，发送前复核并附请求头；查重/引用/AI也接apiRequest。取消不创建，视频无AI按钮；收到维护信号交全局门禁
 UserManagerModal.tsx[AI7M]: F:成员管理面板：创建、停用、重置密码、删除、改角色与查看登录记录 | R:code:app/src/api.ts,code:app/src/ui/PasswordInput.tsx,code:app/server/auth.js | A:UserManagerModal,ManagedUser | S:仅管理员可见；停用成员立即踢下线；删除成员保留其素材并快照上传者名称
-api.ts[CG7T]: F:前端 fetch 封装：同源请求、错误解析与 401 未授权通知 | R:code:app/src/AuthGate.tsx | A:apiFetch,apiForm,ApiError,notifyUnauthorized | S:401 统一通过 notifyUnauthorized 事件回到登录页，调用方无需分别处理
+api.ts[CG8S]: F:统一响应、401会话通知、维护等待重试与原始代次写入保护 | R:code:app/src/AuthGate.tsx,code:app/src/maintenanceState.js | A:apiFetch,apiForm,apiRequest,observeMaintenance,waitForMaintenanceEnd,cancelPendingMaintenanceWrites | S:写请求捕获原代次，等待前后及重试均核对；sticky stale不允许旧组件贴新代次。仅明确MAINTENANCE证明未准入才重试，普通5xx不重放；退出/401取消等待，409代次错复核状态
 assetMedia.ts[CG6T]: F:视频 MIME 判定、时长格式化、转码状态与进度封装及轮询 Hook | R:code:app/src/api.ts | A:isVideoMime,formatDuration,videoStatusOf,transcodePercent,useTranscodePolling | S:存在 processing 视频时每 2 秒轮询刷新进度
 dimensionScale.ts[CG6T]: F:维度值在存储值 0~1000 与界面 -100~100 之间的换算及中点填充样式 | R:- | A:displayDimensionValue,centeredRangeStyle | S:存储值 500 对应界面 0，换算为 (v-500)/5；填充从中点向当前值延伸
 globals.css[CU7T]: F:样式入口：只 @import Tailwind、tokens、base 与 modules 样式，不写具体规则 | R:code:app/src/styles/tokens.css,code:app/src/styles/base.css,code:app/src/styles/modules/preview-scene.css,code:app/src/styles/modules/board.css | A:- | S:只允许 @import；层顺序 base→components；新代码优先用 Tailwind utility 与 ui/ 原语
@@ -71,31 +78,38 @@ layoutPreferences.ts[CU6T]: F:素材卡片宽度边界、钳制及localStorage�
 previewScale.ts[CU6T]: F:预览图片缩放范围、默认100%与本地手动偏好迁移 | R:code:app/src/DimensionPreview.tsx | A:PREVIEW_SCALE_MIN,PREVIEW_SCALE_MAX,PREVIEW_SCALE_DEFAULT,parsePreviewScale,readPreviewScale,writePreviewScale | S:默认100%且不再按视口分档；v3纯数值优先，旧v2 auto回1 manual保留，v1合法值保留；范围50～200并按设备记住
 PreviewLikeButton.tsx[AU6S]: F:预览hover菜单的单击喜欢、长按五心条、滑动提交及键盘评分 | R:code:app/src/DimensionPreview.tsx,code:app/src/ui/IconButton.tsx,code:app/src/styles/modules/preview-scene.css | A:PreviewLikeButton | S:400ms长按，移动超8px取消短按；捕获指针，松手才提交，越界或Esc取消；portal避开卡片变换；抑制后续click防重复；卸载清理计时器
 rangeSelection.ts[CG4T]: F:提供有序 id 列表的 Shift 闭区间选择辅助 | R:code:app/src/ArtDatabaseApp.tsx,code:app/src/AllAssetsView.tsx,code:app/src/TagManager.tsx,code:app/src/components/library/ImportFromLibraryModal.tsx | A:rangeBetweenIds | S:任一id不在当前列表返回null；闭区间含两端；只算区间，不过滤禁用/已选项
+MaintenanceGate.tsx[AU8T]: F:备份三页签弹窗、任务轮询清理及全站维护焦点门禁 | R:code:app/src/BackupTransferPanel.tsx,code:app/src/components/backup/BackupTask.tsx,code:app/src/maintenanceState.js | A:MaintenanceGate,MaintenanceJobs,BackupPreparationModal | S:维护层使用z-maintenance覆盖业务Portal，捕获焦点/快捷键且不卸载业务；管理员只看当前任务。导出完成转任务页，关闭不取消服务端任务，清理仅终态提供
+maintenanceState.js[DR8T]: F:网页共享维护与数据代次状态、变更通知和控制接口白名单 | R:code:app/src/useMaintenance.ts,code:app/src/api.ts,code:app/src/sync/outbox.ts | A:getMaintenance,setMaintenance,subscribeMaintenance,maintenanceAllows | S:无React依赖供队列共享；省略代次不清原值，检测变化后stale在本页面永久保持直到重载，防止旧回调贴新代次；不删除草稿
+useMaintenance.ts[AU7T]: F:网页维护和代次轮询、外部存储订阅与连接不可用提示 | R:code:app/src/maintenanceState.js,code:app/src/api.ts | A:useMaintenance | S:前台2秒后台10秒，联网/聚焦/pageshow立即复核；失败不解锁；序号和状态快照防过时inactive覆盖新维护
+BackupTransferPanel.tsx[AU8S]: F:编排备份项目范围、XHR上传、导入决策状态和服务端报告重算 | R:code:app/src/components/backup/BackupForms.tsx,code:app/src/components/backup/ImportReview.tsx,code:app/src/api.ts | A:BackupTransferPanel | S:切页签保留上传与选择，卸载中止XHR但不取消服务端任务。报告id/version作组件键；选择变化立即取消确认和旧预览，重算绑定版本，多目标须显式选；控制展示可独立本地预览
 
 ===C:/Apps/MyArtDatabase-main/app/test/===
-api-smoke.mjs[TQ8L]: F:真实HTTP服务的账号、项目归档、素材、标签、画板、公告和视频端到端测试 | R:code:app/server/index.js,code:app/server/routes.js,code:app/server/db.js | A:npm test | S:使用临时库和媒体目录并显式SEED_DEMO=1；游客写断言403；公告双scope隔离；AI用本地mock，视频依赖ffmpeg生成样本；断言视频三哈希、校验修正与回收站覆盖
+api-smoke.mjs[TB8L]: F:真实HTTP账号、素材项目画板、公告视频与备份导入往返回归 | R:code:app/server/index.js,code:app/server/routes.js,code:app/server/db.js | A:npm test | S:临时数据显式SEED_DEMO，AI本地mock和ffmpeg样本；带代次模拟新客户端，验证缺失/导入后旧代次拒绝及新代次可写。真实导出下载上传校验apply闭环覆盖标签视频等数据
 preview-grid.test.mjs[TB6M]: F:验证网格确定性、分区、评分封面与同分优先级、扇形占用、固定比例缩放与锚点 | R:code:app/src/previewGrid.ts | A:node --test | S:断言固定场景比例下缩放不改变n；格距含叠层外沿且按场景坐标；1%量化与反序输入仍确定；不修改传入数组
-preview-pages.test.mjs[TD6M]: F:验证Page迁移、独立维度素材、pin和五心评分及坐标接口 | R:code:app/server/preview-pages.js,code:app/server/db.js | A:node --test | S:临时SQLite；旧Like迁为1心且幂等；评分局限Page，同分重复评分更新序号；非法混合请求不部分写入，游客403；删Page不被迁移复活
+preview-pages.test.mjs[TD6M]: F:验证Page迁移、维度素材独立、评分与坐标及说明字段保留 | R:code:app/server/preview-pages.js,code:app/server/db.js | A:node --test | S:临时SQLite；v9已建库仍幂等补description且不覆盖旧说明；Like迁1心、Page评分独立；非法混合请求零部分写，删除Page不复活
 viewport-gestures.test.mjs[TQ6S]: F:手势识别单元测试：滚轮输入分类与缩放锚点换算 | R:code:app/src/viewportGestures.ts,code:app/src/previewGrid.ts | A:node --test | S:在无 DOM 环境下用最小事件桩模拟，不能依赖浏览器 API
 sync-merge.test.mjs[TQ6T]: F:本地优先合并单元测试：元素、Frame 与预览坐标 | R:code:app/src/sync/merge.ts | A:node --test | S:覆盖未同步键保留本地、lastRev 取新、快照缺失视为删除
 sync-outbox.test.mjs[TQ6S]: F:待上传队列单元测试：同键去重、批量提交、失败重试与草稿 | R:code:app/src/sync/outbox.ts | A:node --test | S:用最小 window/localStorage 桩在 Node 运行；不依赖真实网络
 announcement-scopes.test.mjs[TC5T]: F:验证公告旧键迁移、登录与全局scope隔离及重开幂等 | R:code:app/server/db.js | A:node --test | S:临时SQLite模拟旧库；旧内容和时间只迁login，global不继承；finally清理临时目录
 preview-scale.test.mjs[TC5T]: F:图片缩放默认100%、v3/v2/v1偏好迁移与范围测试 | R:code:app/src/previewScale.ts | A:node --test | S:覆盖无偏好与旧auto回100、manual保留、非法回落100、50～200夹取；不依赖DOM
 range-selection.test.mjs[TG4T]: F:Shift 区间选择辅助的双向、同点和缺失边界测试 | R:code:app/src/rangeSelection.ts | A:node --test | S:覆盖双向闭区间、anchor=target、缺失anchor/target；不依赖DOM
+maintenance-client.test.mjs[TR7T]: F:维护请求重试取消、队列草稿续传与导入代次失效的客户端回归 | R:code:app/src/api.ts,code:app/src/sync/outbox.ts,code:app/src/maintenanceState.js | A:node --experimental-strip-types --test | S:最小window/fetch桩；仅明确503可续传，退出不重放；代次变化后旧请求/队列不发出且草稿留原键，sticky状态测试置最后
+maintenance.test.mjs[TR8S]: F:维护排空、任务权限幂等、空间失败与启动门禁回归 | R:code:app/server/maintenance.js,code:app/server/backup-jobs.js,code:app/server/routes.js,code:app/server/index.js | A:node --experimental-strip-types --test | S:可控流模拟在途写和转码；无dbPath夹具验证未启用服务501不代表真实服务关闭。子进程未知写任务锁站且不重置processing；坏日志保留，任何Bearer拒绝备份
+backup-transfer.test.mjs[TR8S]: F:备份跨实例往返、记录级去重、安全拒绝、崩溃恢复和二次导出回归 | R:code:app/server/backup-jobs.js,code:app/server/backup-import.js,code:app/server/backup-archive.js,code:app/server/backup-export.js | A:node --experimental-strip-types --test | S:临时库与真实媒体验证description、失效Frame、凭据排除、报告失效、全跳过零写、恶意包拒绝及提交前后子进程强杀。新增覆盖：图片缩略图字段为空/文件缺失均拒绝导出且导入拒收缺图包；同内容素材各建记录、不同存储键同inode，删除一个不伤另一个，再导出到新实例仍三条；中间库无账号表、重启接回已完整ZIP并清理旧快照。
 
 ===C:/Apps/MyArtDatabase-main/extension/===
-README.md[SE5T]: F:浏览器采集扩展安装、令牌配置、使用流程、兼容范围及回归命令 | R:code:extension/manifest.json,code:extension/background.js,code:requirements/EXTENSION.md | A:node --test extension/test/instagram-capture.test.mjs | S:zip需解压后开发者模式加载；更新后重载扩展并刷新网页；Instagram仅保存右键项，失败不跨项回退
-background.js[IN8L]: F:采集扩展后台：右键菜单、媒体下载识别、查重、上传和Bearer请求代理 | R:code:extension/content.js,code:extension/options.js,code:extension/manifest.json | A:captureFromContext,detectImage,detectVideo | S:媒体字节仅SW内存保留10分钟；图片50MB、视频200MB；HEIC/AVIF的ftyp品牌先按图片排除；Instagram解析或下载失败禁止扫描回退；重复不弹面板
+README.md[SE5T]: F:扩展0.1.5安装、令牌配置、采集使用与代次升级说明 | R:code:extension/manifest.json,code:extension/background.js | A:node --test extension/test/instagram-capture.test.mjs | S:zip先解压加载，更新后重载扩展和网页；旧采集面板导入后须重新采集，插件令牌不能备份
+background.js[IN8L]: F:采集扩展后台菜单、目标解析、媒体查重上传与绑定代次的Bearer代理 | R:code:extension/content.js,code:extension/options.js,code:extension/manifest.json | A:captureFromContext,detectImage,detectVideo | S:媒体仅SW内存10分钟，图片50MB/视频200MB；采集前取代次并绑会话，AI/上传沿用，配置变动或导入后需重采，不自动重放。HEIC/AVIF先识图片；Instagram失败不跨项扫描
 build.ps1[OE4T]: F:把扩展打包为 extension/release 下的 zip 安装包 | R:code:extension/manifest.json | A:powershell -File extension/build.ps1 | S:必须按 UTF-8 读取 manifest，Windows PowerShell 默认 ANSI 会导致中文 JSON 解析失败
 content.js[IU7L]: F:记录右键媒体、穿透覆盖层、解析Instagram当前轮播项及来源链接，展示确认面板 | R:code:extension/background.js,code:extension/instagram.css | A:resolve-media,show-panel,fetch-image | S:右键时冻结目标与轮播证据，不能受随后DOM切换影响；无可靠定位即失败；根滚动节点不作元素边界裁切，普通祖先仍检查；UI用Shadow DOM，消息默认12秒超时
-manifest.json[FE7T]: F:MV3扩展入口、权限、内容脚本与Instagram专用CSS声明 | R:code:extension/background.js,code:extension/content.js,code:extension/instagram.css | A:manifest_version,permissions,host_permissions,content_scripts | S:Chrome至少116；常驻脚本仅顶层http/https页面；Instagram CSS在document_start注入；任意站点采集依赖all_urls权限
+manifest.json[FE7T]: F:扩展0.1.5的MV3入口、权限、常驻脚本与Instagram样式声明 | R:code:extension/background.js,code:extension/content.js,code:extension/instagram.css | A:manifest_version,permissions,host_permissions,content_scripts | S:Chrome至少116；顶层http/https常驻，Instagram样式document_start；升级安装包后须重新加载扩展
 options.html[AU4T]: F:扩展设置页：服务器地址、插件令牌与测试连接按钮 | R:code:extension/options.js,code:extension/manifest.json | A:- | S:未配置时右键采集会提示前往设置页
 options.js[AU4T]: F:设置页逻辑：校验并归一化服务器地址、保存到 chrome.storage.local、测试连接 | R:code:extension/options.html,code:extension/background.js | A:chrome.storage.local 配置键 | S:地址归一化会去掉结尾斜杠；令牌以本地明文存储
 instagram.css[IU5T]: F:取消Instagram图片透明覆盖层的inset以恢复原生右键命中 | R:code:extension/manifest.json,code:extension/content.js | A:div[role="button"]:has(img) > div div div:empty | S:只注入Instagram；选择器仅命中含图按钮下的空div，不能改为全站覆盖层规则
 
 ===C:/Apps/MyArtDatabase-main/requirements/===
-CHANGELOG.md[SG6M]: F:按日期倒序保存产品需求变更摘要与关联说明 | R:code:requirements/CURRENT.md,code:AGENTS.md | A:- | S:只增摘要，不写实现测试日志；当前规则以CURRENT为准，完整决策留archive；备份导入已补安全规则和前后端分阶段实施计划，但功能待实现
-CURRENT.md[SG9M]: F:团队素材库当前产品规则、有效交互和待办的权威入口 | R:code:AGENTS.md,code:aoci.code.txt,code:requirements/archive/2026-11-29_数据库导出导入_需求与方案.md | A:- | S:素材全局共享，项目只引用；Page维度、pin及五心评分独立，高分及最近评分优先；游客只读；离线草稿本地优先；删除按可恢复与彻底删除区分。三哈希区分当前、原始和转码后；校验含回收站、单任务互斥、禁替换、等待转码提交并条件写回。备份导入尚未实现：排除账号、维护期禁修改、覆盖前强制备份、断电安全收尾及旧草稿失效；复制项目仍待办
+CHANGELOG.md[SG6M]: F:产品变更、备份交付与设计系统重整及兼容修复摘要 | R:code:requirements/CURRENT.md,code:AGENTS.md | A:- | S:顶部最新摘要，历史待实现仅作追溯；顶部记录2026-12-20四项备份修复：缩略图必填、保留每条素材仅文件去重、接回已完整导出、去掉账号快照；P6大容量上线演练仍待验收。
+CURRENT.md[SG9M]: F:素材库现行产品规则、备份三页签与兼容行为及待办入口 | R:code:AGENTS.md,code:requirements/archive/2026-11-29_数据库导出导入_需求与方案.md | A:- | S:备份排除账号公告回收站示例，全跳过零写，覆盖前备份与日志恢复，旧代次不回写；保维度说明和失效Frame。图片及已转码视频必带缩略图；导入每条素材保留独立记录和Metadata，仅底层文件按哈希复用；导出不造账号快照，并在重启接回已完整发布的ZIP。备份设计页本地演示；P6容量/Linux/浏览器验收未完成。
 EXTENSION.md[SE6T]: F:浏览器采集扩展的需求确认书：产品定位、用户流程、面板字段、认证方式与采集边界 | R:code:extension/background.js,code:extension/content.js,code:app/server/auth.js,code:requirements/CURRENT.md | A:- | S:只写产品行为与边界；接口契约、清单权限、消息协议与表结构以 AOCI 为准
 
 ===C:/Apps/MyArtDatabase-main/requirements/archive/===
@@ -123,7 +137,7 @@ EXTENSION.md[SE6T]: F:浏览器采集扩展的需求确认书：产品定位、�
 2026-10-31_Tailwind设计系统完全改造_实施计划.md[SG5L]: F:Tailwind 设计系统完全改造的实施计划：完成标准、迁移步骤与验收口径 | R:code:requirements/research/2026-10-31_Tailwind设计系统引入准备.md,code:app/src/globals.css | A:- | S:实施计划而非产品需求，落地时需同步 CURRENT.md；完成标准 D1~D8 是验收依据；代码现状以 AOCI 为准
 2026-11-01_画板与维度预览同步改造_实施方案.md[SG5L]: F:自由画板与维度预览本地优先同步改造的实施计划：决策、分步与验收 | R:code:requirements/research/2026-11-01_画板同步机制与本地优先改造.md,code:app/src/sync/outbox.ts,code:app/src/sync/boardSync.ts | A:- | S:历史实施方案，代码现状以 AOCI 与源码为准；落地后需同步 CURRENT.md 与 CHANGELOG.md
 2026-11-07_维度预览AI自动标记维度_需求与方案.md[SA5L]: F:归档AI维度评分方案：逐图请求、维度说明、单图与批量任务及并发超时决策 | R:code:requirements/CURRENT.md | A:- | S:历史方案非当前产品规则；文中待实施和确认记录不能证明现行代码存在AI维度评分，须查CURRENT与源码
-2026-11-29_数据库导出导入_需求与方案.md[SG9L]: F:规划项目或全部备份导入的格式、校验、覆盖规则、前后端职责和P0至P6实施验收 | R:code:requirements/CURRENT.md,code:app/server/db.js,code:app/server/routes.js,code:app/server/media-maintenance.js,code:app/src/api.ts,code:app/src/sync/outbox.ts | A:- | S:仍是未实施方案且有未决导入语义；先维护与代次保护，再导出、校验、覆盖。排除账号且保留目标账号；全站维护排空在途写入和转码，服务端包完成即解锁。覆盖前强制备份，先媒体后库，持久日志与事务内标记支持恢复及幂等。项目与全局代次约束旧草稿，网页和扩展同发；URL保留但请求契约升级。工作线程独立持有数据库连接；不得持锁等待需要该锁的转码结束
+2026-11-29_数据库导出导入_需求与方案.md[SG9L]: F:备份导入决策、阶段计划与P0～P5运行契约、验收边界及后续规则修补 | R:code:requirements/CURRENT.md,code:app/server/backup-jobs.js,code:app/server/backup-import.js,code:app/src/BackupTransferPanel.tsx | A:- | S:顶部2026-12-20注记覆盖旧方案：每条素材保留记录只共享底层文件、图片/ready视频必须带缩略图、不生成含账号快照并接回完整导出，冲突以CURRENT和代码为准。正文仍记格式1/库9、清单16MiB/百万条、启动清理7天任务、覆盖前强备与单事务恢复；P6实际规模验收未完成。
 
 ===C:/Apps/MyArtDatabase-main/requirements/research/===
 2026-08-18_AI识图打标签服务调研.md[SA6M]: F:外部视觉大模型打标服务的选型调研与成本质量对比 | R:code:requirements/CURRENT.md,code:app/server/ai.js | A:- | S:调研快照，结论已并入 CURRENT.md；代码现状与实现细节以 AOCI 为准
@@ -132,6 +146,7 @@ EXTENSION.md[SE6T]: F:浏览器采集扩展的需求确认书：产品定位、�
 2026-11-06_Instagram主页轮播视频采集错项排查.md[SE5T]: F:Instagram主页轮播采集错项及滚动根裁切回归的调查记录 | R:code:extension/content.js,code:extension/background.js | A:- | S:记录真实DOM局部挂载与布局定位证据；根滚动节点不能按元素rect裁切；调查测试通过不等于真实上传已验收
 2026-11-22_维度预览图片堆叠优化_需求与方案.md[SG5L]: F:维度聚堆优化R1～R5需求、设计取舍、优先级和实施确认 | R:code:requirements/CURRENT.md,code:app/src/previewGrid.ts | A:- | S:R1/R2/R3/R5已落地；R4于11月24日按单图堆叠与Like优先实现；原双样式及独立手动封面为旧草案；现行规则以CURRENT为准
 2026-11-24_聚堆Like优先级与封面规则调研.md[SU5T]: F:分析动态聚堆Like排序歧义、竞品封面机制及稳定代表图片方案 | R:code:app/src/DimensionPreview.tsx,code:app/src/previewGrid.ts,code:requirements/CURRENT.md | A:- | S:未确认建议，不改变现行规则；正文问题记录布尔liked旧状态，补充五心评分以CURRENT/代码为准；区分产品事实与推测；动态堆不能直接用临时stack键持久化封面
+2026-12-20_备份导入导出安全审计.md[SR7S]: F:备份导入导出流程可靠性与安全审计：四项数据完整性缺陷、证据和修复回归 | R:code:app/server/backup-export.js,code:app/server/backup-import.js,code:app/server/backup-jobs.js,code:app/test/backup-transfer.test.mjs,code:requirements/CURRENT.md | A:- | S:审计记录，修复已落地：图片/ready视频必带缩略图；每条素材保留记录仅复用底层文件；重启接回已完整导出ZIP；导出中间库不含账号。当前行为以CURRENT与代码为准，仍待实际大库/Linux断电/多浏览器验收；附录的外围SVG、开发服务器与依赖问题不属流程结论。
 
 ===C:/Apps/MyArtDatabase-main/scripts/===
 check-production.sh[OR6T]: F:只读生产巡检：校验 systemd 入口、首页、API、数据库与媒体文件 | R:code:scripts/lib-deploy.sh,code:BUILD.md | A:./scripts/check-production.sh | S:不拉代码、不构建、不重启；任何检查失败都以非零退出并给出恢复指引
@@ -156,7 +171,7 @@ BrandMark.tsx[CU4T]: F:品牌图标：登录页、侧栏共用，直接渲染 /f
 SidebarNavItem.tsx[CU5T]: F:侧栏导航项：图标、标题、说明与选中态 | R:code:app/src/ui/cn.ts | A:SidebarNavItem | S:整行按钮可点；选中态用 aria-current=page；深色底样式由调用方布局控制
 TopbarTabs.tsx[AU6T]: F:项目顶栏三视图页签：维度预览/自由画板/素材库 | R:code:app/src/ui/Tabs.tsx | A:TopbarTabs,ProjectSurface | S:页签顺序固定；进入项目默认维度预览；切换只改视图不改数据
 TopbarTitle.tsx[CU4T]: F:顶栏标题组：标题与可选计数徽标 | R:- | A:TopbarTitle | S:计数为数字时才渲染徽标；标题单行截断
-UserMenu.tsx[AU6S]: F:顶部用户身份与按角色展示的账号、令牌、管理、公告及退出菜单 | R:code:app/src/ui/Menu.tsx,code:app/src/ArtDatabaseApp.tsx | A:UserMenu,UserMenuAction | S:管理员分别编辑登录页和全局公告；成员及游客可查看当前全局公告；游客隐藏账号和令牌；点击外部或Esc关闭
+UserMenu.tsx[AU6S]: F:用户身份与按角色展示账号、令牌、备份准备、公告及退出操作 | R:code:app/src/ui/Menu.tsx,code:app/src/ArtDatabaseApp.tsx | A:UserMenu,UserMenuAction | S:备份入口仅管理员；游客隐藏账号和令牌；公告登录页/站内分开；点击外部或Esc关闭
 AnnouncementBanner.tsx[AU4T]: F:顶栏下的全局公告条，显示多行内容及可选编辑和关闭按钮 | R:code:app/src/ArtDatabaseApp.tsx | A:AnnouncementBanner | S:关闭状态由父层持久化；组件本身不请求或保存公告
 
 ===C:/Apps/MyArtDatabase-main/app/src/components/library/===
@@ -167,7 +182,7 @@ AssetCardWidthControl.tsx[CU5T]: F:素材库卡片宽度滑块及本地偏好Hoo
 AssetDetailInfoTrigger.tsx[CU5S]: F:素材详情标题栏的信息弹卡，展示文件名、上传者和系统元数据 | R:code:app/src/assetMedia.ts,code:app/src/styles/modules/drawer.css | A:AssetDetailInfoTrigger,AssetDetailInfo | S:开关由父层受控以联动压暗；关闭延迟120ms，弹卡本身参与hover；卸载清理定时器
 
 ===C:/Apps/MyArtDatabase-main/app/src/design/===
-VisualComponentsPage.tsx[CU4L]: F:设计token、通用原语与真实业务组件的视觉验收页 | R:code:app/src/ui/index.ts,code:app/src/design/specimens/account.tsx,code:app/src/design/specimens/library.tsx | A:VisualComponentsPage | S:入口限管理员；账号弹窗样例读取真实数据，表单和确认示例只关本地状态；画板需进项目验收
+VisualComponentsPage.tsx[CU4L]: F:Token、原语及业务展示组件的视觉验收注册页 | R:code:app/src/ui/index.ts,code:app/src/design/specimens/backup.tsx | A:VisualComponentsPage | S:备份示例不发真实任务；账号弹窗样例仍读真实数据
 
 ===C:/Apps/MyArtDatabase-main/app/src/design/specimens/===
 account.tsx[CU3T]: F:账号与标签弹窗样例：挂载真实标签、成员、令牌与 AI 配置弹窗 | R:code:app/src/TagManager.tsx,code:app/src/UserManagerModal.tsx,code:app/src/TokenSettingsModal.tsx,code:app/src/AiConfigModal.tsx | A:AccountModalsSpecimen | S:样例读取真实数据，仅用于管理员验收；关闭弹窗不修改数据
@@ -176,10 +191,11 @@ detail.tsx[CU3T]: F:素材详情 Metadata、替换入口与上传状态样例 | 
 dimensions.tsx[CU3T]: F:维度位置滑杆样例 | R:code:app/src/DimensionControlsEditor.tsx | A:DimensionControlsSpecimen | S:使用真实组件与本地状态，不写回服务端
 layout.tsx[CU3S]: F:侧栏、顶栏、标签筛选、用户菜单与 Tag/Tabs 原语样例 | R:code:app/src/components/layout/UserMenu.tsx,code:app/src/components/layout/TopbarTabs.tsx,code:app/src/components/layout/SidebarNavItem.tsx | A:SidebarSpecimen,TopbarSpecimen,TagFilterSpecimen,UserMenuSpecimen,TagAndTabsSpecimen | S:使用真实组件，交互仅本地演示
 library.tsx[CU3S]: F:项目卡、网格素材卡、卡片宽度和回收站视觉样例 | R:code:app/src/components/library/AssetCard.tsx,code:app/src/components/home/ProjectCard.tsx | A:ProjectCardSpecimen,AssetCardSpecimen,TrashSpecimen | S:使用占位图和空回调，不执行真实写操作
+backup.tsx[CU6T]: F:复用正式备份展示组件的导出、上传、对比、任务和维护设计样例 | R:code:app/src/components/backup/BackupForms.tsx,code:app/src/components/backup/ImportReview.tsx,code:app/src/components/backup/BackupTask.tsx | A:BackupSpecimen | S:仅本地fixtures/state，不导入请求编排或维护门禁；确认/清理只提示，下载禁用；维护内联不锁站，完整弹窗也不读写业务；样例按新契约使新建记录数包含所有本次素材记录，复用原文件数可与之重叠。
 
 ===C:/Apps/MyArtDatabase-main/app/src/styles/===
 base.css[CU6S]: F:基础层：全局重置、可访问性基线、按钮/输入通用样式与专注模式滚动锁 | R:code:app/src/globals.css | A:- | S:只放全局共享规则；颜色与字号取自 tokens；preview-focus-active/board-focus-active 锁定页面滚动
-tokens.css[CU8S]: F:全站设计 token：颜色、字体、字号、间距、圆角、阴影、动效、断点与 z-index | R:code:app/src/globals.css | A:--color-*,--text-*,--duration-*,--z-* | S:@theme static 保证全部 token 输出；除本文件与 modules/*.css 外禁止 hex；text-sm=12px 等覆盖 Tailwind 默认
+tokens.css[CU8S]: F:全站颜色、字号、尺寸、动效及弹层和维护层的语义Token | R:code:app/src/globals.css,code:app/src/MaintenanceGate.tsx | A:--color-*,--text-*,--duration-*,--z-* | S:@theme static保证输出；业务仅用语义颜色，text-sm覆盖为12px；z-maintenance=5000覆盖DEV调试4000及Portal，不用最大整数堆层级
 
 ===C:/Apps/MyArtDatabase-main/app/src/styles/modules/===
 board.css[CU6M]: F:自由画板样式：外壳、视口、Frame、画布元素、缩放手柄与只读布局 | R:code:app/src/BoardView.tsx | A:- | S:坐标/吸附/命中逻辑在 BoardView；颜色只来自 token；board-body.read-only 单列铺满；board-shell 外边距使用 --workspace-gutter（42/18/14）
@@ -189,11 +205,11 @@ library.css[CU5T]: F:素材库网格列数、间距及窄屏布局 | R:code:app/
 preview-scene.css[CU7L]: F:维度场景、扇形图片叠层、hover操作菜单、五心评分与hover调试覆盖层样式 | R:code:app/src/DimensionPreview.tsx,code:app/src/PreviewLikeButton.tsx | A:.dimension-scene,.stack-grid,.stack-plane,.plane-card-actions,.preview-like-strip,.hover-debug-layer | S:后层旋转7度，角标不放大；pin共用face雾色；Like仅hover/聚焦显示；评分条fixed不截获；hover-debug z4000仅DEV；preview-drag-target z5在网格图片上，堆卡落点z2500盖平面；堆卡拖动源卡opacity0；preview-header跨列占首行，行高max-content，次行1fr，专注保留
 
 ===C:/Apps/MyArtDatabase-main/app/src/sync/===
-boardSync.ts[DR7S]: F:画板同步适配器：元素与 Frame 接入 outbox，按版本合并并提供草稿恢复 | R:code:app/src/sync/outbox.ts,code:app/src/sync/merge.ts,code:app/src/sync/id.ts | A:createBoardSync,useBoardSync,SyncItem,SyncFrame | S:Frame 键固定 frames 整份替换；未同步元素优先；草稿先展示再补传；游客只读时不恢复草稿
-dimensionSync.ts[DR7S]: F:维度坐标同步适配器：按素材+维度键入队，批量 PATCH preview-values 并按 lastRev 合并 | R:code:app/src/sync/outbox.ts,code:app/src/sync/merge.ts | A:createDimensionSync,useDimensionSync,mergePreviewPage | S:键=assetId|dimensionId；服务端按素材返回失败时清本地；未同步坐标不被快照覆盖；游客只读时跳过草稿回写
+boardSync.ts[DR7S]: F:画板元素及Frame的outbox提交、版本合并和草稿恢复适配 | R:code:app/src/sync/outbox.ts,code:app/src/sync/merge.ts,code:app/src/sync/id.ts,code:app/src/api.ts | A:createBoardSync,useBoardSync,SyncItem,SyncFrame | S:frames键整份替换，未同步优先，游客不恢复草稿；直接请求统一经apiRequest观察维护，防止独立fetch绕过暂停
+dimensionSync.ts[DR7S]: F:Page维度坐标按键入队、批量提交及lastRev合并适配 | R:code:app/src/sync/outbox.ts,code:app/src/sync/merge.ts,code:app/src/api.ts | A:createDimensionSync,useDimensionSync,mergePreviewPage | S:键为素材加维度，按素材失败展开本地键；未同步坐标保留，游客不恢复草稿；请求统一经apiRequest接入维护
 id.ts[DG6T]: F:客户端同步 ID 生成：优先 crypto.randomUUID，非安全上下文回退时间戳+随机串 | R:- | A:newSyncId | S:局域网 http 下 randomUUID 不可用时必须回退；服务端只 trim/截断 80 字符，两种格式都接受
 merge.ts[DG7T]: F:本地优先合并纯函数：画板元素、Frame 与预览坐标按未同步键/lastRev 合并 | R:- | A:mergeItems,mergeFrames,mergePageAssets | S:未同步键保留本地；快照中没有的非未同步元素视为删除；Frame 整组替换；无 React/DOM 依赖，可单测
-outbox.ts[DR8M]: F:通用待上传队列：同键去重、串行提交、失败退避重试与本地草稿持久化 | R:code:app/src/sync/boardSync.ts,code:app/src/sync/dimensionSync.ts | A:createOutbox | S:同键后写覆盖前写；not_found/not_in_page 等不再重试；网络失败指数退避转 offline；成功才出队；草稿仅尽力保存
+outbox.ts[DR8M]: F:同键串行同步、退避、本地草稿与维护暂停和旧代次队列隔离 | R:code:app/src/maintenanceState.js,code:app/src/sync/boardSync.ts,code:app/src/sync/dimensionSync.ts | A:createOutbox | S:仅移除已发送版本，发送期间新改动保留；维护停计时并存草稿，已发批次仍确认。草稿键绑定创建代次，切换代次保存后dispose，不换新代次恢复；旧无代次草稿不自动迁移
 
 ===C:/Apps/MyArtDatabase-main/app/src/ui/===
 Badge.tsx[CU4T]: F:状态/计数徽标：多种语气与两种尺寸 | R:code:app/src/ui/cn.ts | A:Badge,BadgeTone,BadgeSize | S:颜色只取语义 token；仅展示，不可交互
@@ -215,10 +231,19 @@ Tag.tsx[CU4T]: F:可点击筛选 chip：选中为鼠尾草实底，未选中浅�
 TagLabel.tsx[CU4T]: F:只读场景标签：端点名称、角落坐标等 | R:code:app/src/ui/cn.ts | A:TagLabel,TagLabelTone | S:不是按钮、不可点击、无选中态、不获得焦点；solid/paper 两种底色
 Toast.tsx[CU4T]: F:底部轻提示：成功/错误语气、可选操作按钮与自动关闭 | R:code:app/src/ui/cn.ts | A:Toast,ToastAction,ToastProps | S:duration=0 不自动关闭；带 action 时按撤销条布局；error 用 alert/assertive
 cn.ts[CU3T]: F:className 合并：clsx 处理条件值、tailwind-merge 消除冲突 utility | R:- | A:cn | S:调用方 className 必须放在最后，保证可覆盖内部默认样式
-index.ts[CU5T]: F:ui 原语统一出口：Button/Field/Modal/Tabs/Tag/Toast/Spinner 等 | R:code:app/src/ui/Button.tsx,code:app/src/ui/Field.tsx,code:app/src/ui/Modal.tsx | A:- | S:业务代码只从 ui 导入；新增原语需同时在此转出类型
+index.ts[CU5T]: F:统一导出按钮、输入、Select、弹窗、页签与反馈等UI原语及类型 | R:code:app/src/ui/Select.tsx,code:app/src/ui/Field.tsx,code:app/src/ui/Modal.tsx | A:- | S:业务只从ui入口取原语；新增控件同时转出属性类型，避免分散定义同类控件
+Select.tsx[CU6T]: F:保持原生键盘行为并与Input统一外观的下拉选择原语 | R:code:app/src/ui/index.ts,code:app/src/ui/Field.tsx | A:Select,SelectProps | S:原生select保留label/id/disabled语义，箭头不拦指针；高度/边框/焦点取现有Token，业务从ui统一出口导入
 
 ===C:/Apps/MyArtDatabase-main/app/public/===
 favicon.svg[CU6T]: F:网站图标：橙色圆底 + 不透明白色调色盘，用于标签页、侧栏与登录品牌 | R:code:app/src/components/layout/BrandMark.tsx,code:app/index.html | A:- | S:SVG 为主图标，32px 与 180px PNG 由它生成；修改后需同步重新生成 PNG
 
 ===C:/Apps/MyArtDatabase-main/extension/test/===
-instagram-capture.test.mjs[TE6M]: F:Instagram主页、轮播和Reel媒体命中、冻结目标、来源与禁止跨项回退的回归测试 | R:code:extension/content.js,code:extension/background.js | A:node --test extension/test/instagram-capture.test.mjs | S:用VM与DOM桩执行真实脚本；覆盖虚拟列表、占位、滚动根裁切、无视频目标及菜单后DOM变化；不依赖真实登录
+instagram-capture.test.mjs[TE6M]: F:Instagram冻结目标、轮播来源与跨项拒绝及扩展旧代次请求回归 | R:code:extension/content.js,code:extension/background.js | A:node --test extension/test/instagram-capture.test.mjs | S:VM/DOM桩执行真实脚本，不依赖登录；旧面板连续请求仍用原代次且不自动重放，重新采集才允许新代次
+
+===C:/Apps/MyArtDatabase-main/app/shared/===
+backup-contracts.js[CG7T]: F:共享备份格式、业务表白名单、任务状态与报告结果及兼容告警类型 | R:code:app/server/backup-jobs.js,code:app/src/MaintenanceGate.tsx | A:BACKUP_FORMAT,BACKUP_FORMAT_VERSION,JOB_STATES,STAGE_LABELS,BACKUP_DEFAULTS,BACKUP_CODES | S:13表不含账号/设置/运行标记；7天及1GiB非完整容量承诺。newAssets计新建素材记录，reusedAssets只计底层原文件复用的记录而非跳过；cleanupFailed提示导出临时库未清；detachedFrameItems仅告知失效Frame归属，JSDoc供前端类型。
+
+===C:/Apps/MyArtDatabase-main/app/src/components/backup/===
+BackupForms.tsx[AU7T]: F:受控导出范围/项目选择与备份文件选择上传进度展示 | R:code:app/src/ui/index.ts,code:app/src/BackupTransferPanel.tsx | A:ExportBackupForm,BackupFilePicker,BackupProject,BackupTab | S:不发业务请求，范围与选择交父层；原生radio保留键盘行为，项目支持Shift；文件只透传File回调，上传有总量才显示百分比
+BackupTask.tsx[AU7T]: F:备份任务状态卡、统计、本地时间与可嵌入的维护进度展示 | R:code:app/src/ui/index.ts,code:app/shared/backup-contracts.js | A:BackupJobCard,BackupMaintenanceView,BackupStats,backupDate,backupStageLabel | S:展示不触发门禁或请求，清理交回调；只在总量已知时画进度；readOnly无操作，preview下载禁用，供设计页安全复用。结果将newAssets显示为新建素材记录、reusedAssets显示为复用原文件；cleanupFailed以非阻断告警提示。
+ImportReview.tsx[AU8T]: F:受控导入项目并排对比、额外范围、原文件复用摘要与最终确认 | R:code:app/src/components/backup/BackupTask.tsx,code:app/src/ui/index.ts,code:app/src/BackupTransferPanel.tsx | A:ImportReview,ImportDecision,ImportPreview | S:无请求或全局状态副作用；候选多选须指定目标，预览未就绪或未确认不可执行，全跳过可结束，零项目单独确认，覆盖危险按钮；时间注明不代表全部Page编辑。摘要区分将新建的素材记录与可复用原文件；目标原文件来自回收站时只复用文件，不恢复旧记录。

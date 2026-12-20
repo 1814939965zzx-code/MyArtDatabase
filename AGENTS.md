@@ -58,6 +58,13 @@
 | `app/server/ai.js` | AI 打标：配置读取、OpenAI 兼容调用、两轮标签复用裁决 |
 | `app/server/storage.js` | 原图/原视频和缩略图存储（图片走 sharp；视频原文件与转码产物共用存储键） |
 | `app/server/transcode.js` | 视频转码队列（上传后异步压码率、抽帧封面、状态推进） |
+| `app/shared/backup-contracts.js` | 备份格式、任务状态、业务表白名单和维护协议的共享契约（JSDoc 类型供前端使用） |
+| `app/server/maintenance.js` / `backup-jobs.js` | 全站维护准入、在途排空、持久备份任务、媒体预落盘与启动恢复 |
+| `app/server/backup-archive.js` / `backup-export.js` / `backup-import.js` / `backup-worker.js` | ZIP64归档、安全校验、业务快照与导入映射；阻塞操作由工作线程执行 |
+| `app/server/data-epoch.js` | 业务代次迁移、事务提交标记与代次更新 |
+| `app/src/BackupTransferPanel.tsx` | 导出/ZIP上传与导入确认的状态及请求编排 |
+| `app/src/components/backup/` / `app/src/design/specimens/backup.tsx` | 备份表单、对比、任务与维护展示组件；设计预览复用组件并只用本地示例，不调用业务接口 |
+| `app/src/MaintenanceGate.tsx` / `useMaintenance.ts` / `maintenanceState.js` | 维护门禁、管理员准备检查与近期任务、状态轮询及同步队列暂停/恢复 |
 | `app/src/TagManager.tsx` | 标签管理面板（全局：重命名/合并/删除/清理/AI 配置；项目：该项目标签，重命名/删除） |
 | `app/test/api-smoke.mjs` | API 全链路冒烟测试（含账号系统用例） |
 | `extension/manifest.json` | Chrome 扩展 MV3 声明（全上下文右键菜单、全站常驻内容脚本、Instagram 兼容 CSS、activeTab/scripting、`<all_urls>` 主机权限） |
@@ -107,6 +114,10 @@ npm run build
 - 视频转码异步单并发执行（不阻塞上传）；`processing` 不可播放、界面显示进度（`transcode_progress` 0～100），`ready` 才可播放，`failed` 保留原文件供重新转码。
 - 图片格式白名单：JPEG/PNG/WebP/GIF/SVG/TIFF/HEIC/HEIF/AVIF（服务端、网页端与 `extension/` 扩展魔数校验保持一致；HEIC/AVIF 与 MP4 同为 `ftyp` 容器，扩展必须按图片品牌区分，绝不当作视频）；浏览器不支持原图显示时回退到 WebP 缩略图。
 - 保持现有 `/api/*` URL 契约，除非需求明确要求破坏性变更。
+- 备份管理只接受管理员 Cookie 会话，Bearer（即使同时带 Cookie）不能调用 `/api/admin/backups*`。维护期间停止普通业务读写、成员/游客登录，保留管理员登录、状态和任务查询。
+- 维护先阻止新请求并暂停转码派发，再等待在途写入和活动转码；等待时不得持有其完成所需的媒体锁。未知写任务或损坏任务日志在启动时保持维护，不能自动清理或宣称完成。
+- 任务运行目录默认数据库目录下 `backup-jobs/`，可用 `BACKUP_JOBS_DIR` 覆盖；`BACKUP_JOB_RETENTION_DAYS` 默认7，`BACKUP_DISK_RESERVE_BYTES` 默认1GiB。均为运行资产，预留不等于全备容量。导入先媒体后库，同事务写backup_commits；不能删除未知文件或日志强行解锁。
+- 普通业务写入强制校验X-ArtDB-Data-Epoch（鉴权和备份控制除外）；导入更新全局代次，旧草稿不能换新代次续传。扩展至少0.1.5，与网页和后端同步升级。
 
 ## 文档维护
 

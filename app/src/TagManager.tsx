@@ -1,4 +1,5 @@
 "use client";
+import { apiRequest } from "./api";
 
 import { Check, KeyRound, Merge, Pencil, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,7 +23,7 @@ type MergeAsset = {
 };
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
+  const response = await apiRequest(url, {
     ...init,
     headers: { "Content-Type": "application/json", ...init?.headers },
   });

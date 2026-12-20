@@ -178,11 +178,16 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       notify(tabId, { type: "toast", message: "素材校验失败，请重试", kind: "error" });
       return;
     }
+    let captureEpoch;
     try {
+      const status=await api(serverUrl,token,"/api/maintenance");
+      if(status.maintenance?.active) throw new ApiError(503,"素材库维护中，请稍后重新采集");
+      captureEpoch=status.maintenance?.dataEpoch;
+      if(!captureEpoch) throw new ApiError(409,"请更新素材库服务器后重新采集");
       const checked = await api(serverUrl, token, "/api/uploads/check", {
         method: "POST",
         body: JSON.stringify({ sha256 }),
-      });
+      },captureEpoch);
       if (Array.isArray(checked?.duplicates) && checked.duplicates.length > 0) {
         notify(tabId, { type: "toast", message: "已存在，未保存（素材库中已有相同文件）", kind: "info" });
         return;
@@ -190,10 +195,6 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     } catch (error) {
       if (error.status === 401) {
         notify(tabId, { type: "toast", message: "令牌无效或已过期，请到扩展设置页更新", kind: "error", actionLabel: "去设置", action: "open-options" });
-        return;
-      }
-      if (error.status === 409) {
-        notify(tabId, { type: "toast", message: "已存在，未保存（素材库中已有相同文件）", kind: "info" });
         return;
       }
       notify(tabId, { type: "toast", message: "查重失败：" + error.message, kind: "error" });
@@ -204,7 +205,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     //    图片预览以 dataURL（base64 字符串）随消息下发：扩展消息通道在旧版 Chrome
     //    （<134）按 JSON 序列化，ArrayBuffer 会变成 {} 导致预览损坏；dataURL 字符串
     //    在所有版本都安全。>20MB 的降级为占位，避免消息通道超限。
-    sessions.set(tabId, { bytes, mime, sha256, kind, at: Date.now() });
+    sessions.set(tabId, { bytes, mime, sha256, kind, dataEpoch:captureEpoch, serverUrl, token, at: Date.now() });
     const previewDataUrl = kind === "image" && bytes.byteLength <= 20 * 1024 * 1024
       ? arrayBufferToDataUrl(bytes, mime)
       : null;
@@ -412,9 +413,21 @@ class ApiError extends Error {
   }
 }
 
-async function api(serverUrl, token, path, init = {}) {
+const serverEpochs = new Map();
+async function api(serverUrl, token, path, init = {}, originatingEpoch) {
   const headers = new Headers(init.headers || {});
   if (token) headers.set("Authorization", "Bearer " + token);
+  const base=serverUrl.replace(/\/+$/, "");
+  const key=base+"|"+token;
+  if(!["GET","HEAD"].includes((init.method||"GET").toUpperCase())) {
+    if(!originatingEpoch&&!serverEpochs.has(key)) {
+      const status=await fetch(base+"/api/maintenance",{headers:{Authorization:"Bearer "+token}}).then(r=>r.json());
+      if(status.maintenance?.active) throw new ApiError(503,"素材库维护中，请稍后重试");
+      if(!status.maintenance?.dataEpoch) throw new ApiError(409,"服务器版本不支持数据校验，请更新服务器");
+      serverEpochs.set(key,status.maintenance.dataEpoch);
+    }
+    headers.set("X-ArtDB-Data-Epoch",originatingEpoch||serverEpochs.get(key));
+  }
   const res = await fetch(serverUrl.replace(/\/+$/, "") + path, { ...init, headers });
   let body = null;
   try {
@@ -422,7 +435,7 @@ async function api(serverUrl, token, path, init = {}) {
   } catch {
     // 非 JSON 响应
   }
-  if (!res.ok) throw new ApiError(res.status, body?.error);
+  if (!res.ok) { if(body?.code==="DATA_EPOCH_MISMATCH") serverEpochs.delete(key); throw new ApiError(res.status, body?.error); }
   return body;
 }
 
@@ -455,13 +468,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             sendResponse({ ok: false, error: "素材数据已失效，请重新右键采集" });
             break;
           }
+          if(session.serverUrl!==cfg.serverUrl||session.token!==cfg.token||!session.dataEpoch) throw new ApiError(409,"配置已变化，请重新右键采集");
           if (session.kind !== "image") {
             sendResponse({ ok: false, error: "视频不支持 AI 打标" });
             break;
           }
           const form = new FormData();
           form.append("file", new Blob([session.bytes], { type: session.mime }), "capture." + (EXT_BY_MIME[session.mime] || "jpg"));
-          const body = await api(cfg.serverUrl, cfg.token, "/api/uploads/ai-tags", { method: "POST", body: form });
+          const body = await api(cfg.serverUrl, cfg.token, "/api/uploads/ai-tags", { method: "POST", body: form },session.dataEpoch);
           sendResponse({ ok: true, tags: body.tags || [] });
           break;
         }
@@ -472,6 +486,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             sendResponse({ ok: false, error: "素材数据已失效，请重新右键采集" });
             break;
           }
+          if(session.serverUrl!==cfg.serverUrl||session.token!==cfg.token||!session.dataEpoch) throw new ApiError(409,"配置已变化，请重新右键采集");
           const form = new FormData();
           form.append("file", new Blob([session.bytes], { type: session.mime }), "capture." + (EXT_BY_MIME[session.mime] || "bin"));
           form.append("projectId", message.projectId);
@@ -479,7 +494,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           form.append("tags", (message.tags || []).join(","));
           form.append("sourceUrl", message.sourceUrl || "");
           form.append("notes", message.notes || "");
-          const body = await api(cfg.serverUrl, cfg.token, "/api/uploads", { method: "POST", body: form });
+          const body = await api(cfg.serverUrl, cfg.token, "/api/uploads", { method: "POST", body: form },session.dataEpoch);
           await chrome.storage.local.set({ lastProjectId: message.projectId });
           sendResponse({ ok: true, asset: body.asset || null });
           break;

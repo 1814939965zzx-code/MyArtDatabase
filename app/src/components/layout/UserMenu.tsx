@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, KeyRound, LogIn, LogOut, Megaphone, Palette, UserCog, Users } from "lucide-react";
 import { MenuItem, MenuPanel, MenuSeparator } from "../../ui";
 
-export type UserMenuAction = "account" | "tokens" | "members" | "loginAnnouncement" | "announcement" | "components" | "logout";
+export type UserMenuAction = "account" | "tokens" | "members" | "loginAnnouncement" | "announcement" | "components" | "backups" | "logout";
 
 /** 顶部用户菜单：触发器 + 下拉项；点击外部与 Esc 关闭。 */
 export function UserMenu({
@@ -73,6 +73,9 @@ export function UserMenu({
             <>
               <MenuItem icon={<Users size={15} aria-hidden />} onClick={() => pick("members")}>
                 成员管理
+              </MenuItem>
+              <MenuItem icon={<Palette size={15} aria-hidden />} onClick={() => pick("backups")}>
+                数据备份与恢复
               </MenuItem>
               <MenuItem icon={<Palette size={15} aria-hidden />} onClick={() => pick("components")}>
                 视觉组件

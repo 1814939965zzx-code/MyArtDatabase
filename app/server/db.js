@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { normalizeTag } from "./tags.js";
 import { migratePreviewPages } from "./preview-pages.js";
+import { ensureBackupSchema } from "./data-epoch.js";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -444,5 +445,6 @@ export function openDatabase(dbPath, { seedDemo = false } = {}) {
   if (seedDemo) seed(db);
   migratePreviewPages(db);
   ensureAssetHashColumns(db);
+  ensureBackupSchema(db);
   return db;
 }

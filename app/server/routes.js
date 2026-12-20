@@ -28,6 +28,7 @@ import { findTagByName, listTags, mergeTags, replaceAssetTags } from "./tags.js"
 import { enqueueVideoTranscode } from "./transcode.js";
 import { withHashVerification, withMediaWrite } from "./media-maintenance.js";
 import { createPreviewPage, handlePreviewPages } from "./preview-pages.js";
+import { dataEpoch } from "./data-epoch.js";
 
 const IMAGE_TYPES = new Set([
   "image/jpeg",
@@ -1350,7 +1351,7 @@ function guestLogin(request, { db }) {
 }
 
 /** 登录：校验密码、写入审计、创建会话。 */
-async function login(request, { db, clientIp }) {
+async function login(request, { db, clientIp, maintenance }) {
   const payload = await request.json();
   const username = cleanText(payload.username, 50);
   const password = typeof payload.password === "string" ? payload.password : "";
@@ -1371,6 +1372,7 @@ async function login(request, { db, clientIp }) {
     audit(false, "账号已停用");
     return Response.json({ error: "账号已停用，请联系管理员" }, { status: 403 });
   }
+  if (maintenance?.snapshot().active && row.role !== "admin") return maintenance.response();
   db.prepare("UPDATE users SET last_login_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(row.id);
   const session = createSession(db, row.id, remember);
   audit(true, "登录成功");
@@ -1611,7 +1613,7 @@ function listLoginLogs({ db }) {
 }
 
 // ---- 路由分发 ----
-export async function handleApi(request, ctx) {
+async function dispatchApi(request, ctx) {
   const url = new URL(request.url);
   const { pathname } = url;
   const method = request.method;
@@ -1736,4 +1738,77 @@ export async function handleApi(request, ctx) {
   } catch (error) {
     return Response.json({ error: errorMessage(error, "请求失败") }, { status: 500 });
   }
+}
+
+/** One admission boundary for every route, including slow upload/AI/hash requests. */
+export async function handleApi(request, ctx) {
+  const { pathname } = new URL(request.url);
+  const method = request.method;
+  const maintenance = ctx.maintenance;
+  const noStore = { "Cache-Control": "no-store" };
+  if (pathname === "/api/maintenance" && method === "GET") {
+    const cookieUser = request.headers.has("authorization") ? null : resolveUser(ctx.db, request);
+    return Response.json({ maintenance: maintenance?.snapshot(cookieUser?.role === "admin") ?? { active: false, phase: "idle", since: null } }, { headers: noStore });
+  }
+  if (pathname === "/api/admin/backups" || pathname.startsWith("/api/admin/backups/")) {
+    // Never fall back from Bearer to Cookie for backup controls.
+    if (request.headers.has("authorization")) return Response.json({ error: "备份管理仅限管理员网页会话", code: "BACKUP_SESSION_REQUIRED" }, { status: 403 });
+    const user = resolveUser(ctx.db, request);
+    if (!user) return Response.json({ error: "请先登录" }, { status: 401 });
+    if (user.role !== "admin") return Response.json({ error: "仅管理员可操作" }, { status: 403 });
+    if (!ctx.backupJobs) return Response.json({ error: "备份服务未初始化" }, { status: 503 });
+    try {
+      if(!ctx.backupJobs.config.exportEnabled&&!["/api/admin/backups","/api/admin/backups/maintenance-check"].includes(pathname)&&!pathname.includes("/jobs/"))return Response.json({error:"备份服务未开放",code:"BACKUP_NOT_IMPLEMENTED"},{status:501});
+      if (pathname === "/api/admin/backups" && method === "GET") {
+        return Response.json({ jobs: ctx.backupJobs.list(), config: ctx.backupJobs.config }, { headers: noStore });
+      }
+      if (pathname === "/api/admin/backups/maintenance-check" && method === "POST") {
+        const job = ctx.backupJobs.startCheck(request.headers.get("idempotency-key"));
+        return Response.json({ jobId: job.id, state: job.state, statusUrl: `/api/admin/backups/jobs/${job.id}` }, { status: 202, headers: noStore });
+      }
+      if(pathname==="/api/admin/backups/export"&&method==="POST"){
+        const job=ctx.backupJobs.startExport(request.headers.get("idempotency-key"),await request.json());
+        return Response.json({jobId:job.id,state:job.state,statusUrl:`/api/admin/backups/jobs/${job.id}`},{status:202,headers:noStore});
+      }
+      if(pathname==="/api/admin/backups/import"&&method==="POST"){
+        const job=await ctx.backupJobs.receiveImport(request.headers.get("idempotency-key"),request);
+        return Response.json({jobId:job.id,state:job.state,statusUrl:`/api/admin/backups/jobs/${job.id}`},{status:202,headers:noStore});
+      }
+      const operation=/^\/api\/admin\/backups\/(?:jobs|import|export)\/([a-f0-9-]{36})(?:\/(apply|recheck|preview|file|before))?$/.exec(pathname);
+      if(operation){
+        const [,id,action]=operation;
+        if(method==="GET"&&!action){const job=ctx.backupJobs.get(id);return job?Response.json({job},{headers:noStore}):Response.json({error:"任务不存在"},{status:404});}
+        if(method==="POST"&&action==="preview")return Response.json(ctx.backupJobs.preview(id,await request.json()),{headers:noStore});
+        if(method==="POST"&&action==="apply"){
+          const job=ctx.backupJobs.apply(id,await request.json());return Response.json({jobId:job.id,state:job.state},{status:202,headers:noStore});
+        }
+        if(method==="POST"&&action==="recheck")return Response.json({job:ctx.backupJobs.recheck(id)},{headers:noStore});
+        if(method==="DELETE"&&!action){await ctx.backupJobs.remove(id);return Response.json({ok:true});}
+        if(method==="GET"&&["file","before"].includes(action)){
+          const file=ctx.backupJobs.file(id,action==="before");const info=await stat(file);
+          return new Response(Readable.toWeb(createReadStream(file)),{headers:{...noStore,"Content-Type":"application/zip","Content-Length":String(info.size),"Content-Disposition":`attachment; filename="artdatabase-${id}${action==="before"?"-before":""}.zip"`}});
+        }
+      }
+      const match = /^\/api\/admin\/backups\/jobs\/([a-f0-9-]{36})$/.exec(pathname);
+      if (match && method === "GET") {
+        const job = ctx.backupJobs.get(match[1]);
+        return job ? Response.json({ job }, { headers: noStore }) : Response.json({ error: "任务不存在" }, { status: 404 });
+      }
+      return Response.json({ error: "未知备份接口" }, { status: 404 });
+    } catch (error) {
+      return Response.json({ error: error instanceof SyntaxError ? "请求内容必须为有效JSON" : error.status ? error.message : "无法保存或创建维护任务", code: error.code ?? "BACKUP_TASK_ERROR" }, { status: error instanceof SyntaxError ? 400 : error.status ?? 500 });
+    }
+  }
+  const allowed = (method === "GET" && ["/api/health", "/api/auth/status"].includes(pathname))
+    || (method === "POST" && ["/api/auth/login", "/api/auth/logout"].includes(pathname));
+  if (maintenance?.snapshot().active && !allowed) return maintenance.response();
+  const writes = !["GET", "HEAD", "OPTIONS"].includes(method) && pathname !== "/api/auth/logout";
+  const epochUser = writes && ctx.enforceEpoch && !pathname.startsWith("/api/auth/") ? resolveUserFromToken(ctx.db,request)||resolveUser(ctx.db,request) : null;
+  if (epochUser && epochUser.role!=="guest" && request.headers.get("x-artdb-data-epoch") !== dataEpoch(ctx.db)) {
+    return Response.json({error:"数据已更新，请刷新页面或更新浏览器扩展后重试",code:"DATA_EPOCH_MISMATCH"},{status:409});
+  }
+  const release = writes && maintenance && !maintenance.snapshot().active ? maintenance.admit() : null;
+  if (writes && maintenance && !release && !allowed) return maintenance.response();
+  try { return await dispatchApi(request, ctx); }
+  finally { release?.(); }
 }

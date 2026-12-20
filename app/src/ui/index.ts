@@ -5,6 +5,8 @@ export { IconButton } from "./IconButton";
 export type { IconButtonProps, IconButtonSize, IconButtonVariant } from "./IconButton";
 export { Field, Input, Textarea, SearchInput } from "./Field";
 export type { FieldProps, InputProps, TextareaProps, SearchInputProps } from "./Field";
+export { Select } from "./Select";
+export type { SelectProps } from "./Select";
 export { PasswordInput } from "./PasswordInput";
 export { Tabs } from "./Tabs";
 export type { TabsProps, TabItem } from "./Tabs";

@@ -10,6 +10,7 @@ import {
   Input,
   Modal,
   SearchInput,
+  Select,
   Spinner,
   Textarea,
   Toast,
@@ -22,6 +23,7 @@ import { AssetCardSpecimen, ProjectCardSpecimen, TrashSpecimen } from "./specime
 import { MetadataSpecimen, ReplacementSpecimen, UploadStateSpecimen } from "./specimens/detail";
 import { AccountModalsSpecimen } from "./specimens/account";
 import { DimensionControlsSpecimen } from "./specimens/dimensions";
+import { BackupSpecimen } from "./specimens/backup";
 
 /* ────────────────────────────── Token 数据 ────────────────────────────── */
 
@@ -133,6 +135,7 @@ const Z_LAYERS = [
   { name: "modal-nested", value: "--z-modal-nested", usage: "嵌套弹窗" },
   { name: "toast", value: "--z-toast", usage: "轻提示" },
   { name: "toast-urgent", value: "--z-toast-urgent", usage: "撤销条" },
+  { name: "maintenance", value: "--z-maintenance", usage: "全站维护门禁" },
 ];
 
 const BREAKPOINTS = [
@@ -488,6 +491,9 @@ export function VisualComponentsPage() {
                   <Field label="禁用字段" hint="不可编辑">
                     <Input disabled defaultValue="由系统生成" />
                   </Field>
+                  <Field label="下拉选择" htmlFor="ds-select">
+                    <Select id="ds-select" defaultValue="copy"><option value="copy">新建副本</option><option value="overwrite">覆盖目标</option><option value="skip">跳过</option></Select>
+                  </Field>
                 </div>
               </Specimen>
 
@@ -634,6 +640,10 @@ export function VisualComponentsPage() {
 
             <Specimen title="维度位置控件" note="DimensionControlsEditor / RangeSlider">
               <DimensionControlsSpecimen />
+            </Specimen>
+
+            <Specimen title="数据备份与恢复" note="BackupForms / ImportReview / BackupJobCard / BackupMaintenanceView（真实展示组件，使用本地示例）">
+              <BackupSpecimen />
             </Specimen>
 
             <Specimen title="自由画板" note="BoardView（全屏工作区，应用内验收）">

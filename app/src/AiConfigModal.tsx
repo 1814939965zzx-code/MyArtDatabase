@@ -1,4 +1,5 @@
 "use client";
+import { apiRequest } from "./api";
 
 import { KeyRound } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -15,7 +16,7 @@ export type AiConfigStatus = {
 };
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
+  const response = await apiRequest(url, {
     ...init,
     headers: { "Content-Type": "application/json", ...init?.headers },
   });

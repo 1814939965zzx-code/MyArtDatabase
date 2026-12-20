@@ -124,8 +124,10 @@ const rawGet = (requestPath) => new Promise((resolve, reject) => {
 // ---- 账号系统：未登录拦截 / 健康检查 / 首次初始化 ----
 let sessionCookie = "";
 const originalFetch = globalThis.fetch;
+let smokeEpoch=(await (await originalFetch(`${base}/api/maintenance`)).json()).maintenance.dataEpoch;
 globalThis.fetch = async (input, init = {}) => {
   const headers = new Headers(init.headers || {});
+  headers.set("X-ArtDB-Data-Epoch",smokeEpoch);
   if (sessionCookie) headers.set("cookie", sessionCookie);
   const response = await originalFetch(input, { ...init, headers });
   // 登录/初始化响应同时会清除游客 cookie，因此这里只取真实的 session cookie
@@ -735,7 +737,7 @@ await post(`${base}/api/auth/login`, { username: "admin", password: "admin1234" 
 // 成员登录后，用户列表的「最近登录」必须回填（登录记录与用户资料保持同步）
 const usersAfterMemberLogin = await json(await fetch(`${base}/api/users`));
 assert.ok(usersAfterMemberLogin.users.find((u) => u.username === "member1").lastLoginAt, "成员登录后用户列表应显示最近登录时间");
-const memberFetch = (url, init) => originalFetch(url, { ...init, headers: { ...(init?.headers || {}), cookie: memberCookie } });
+const memberFetch = (url, init) => originalFetch(url, { ...init, headers: { ...(init?.headers || {}), cookie: memberCookie,"X-ArtDB-Data-Epoch":smokeEpoch } });
 assert.equal((await memberFetch(`${base}/api/projects`)).status, 200, "成员应能访问业务接口");
 assert.equal((await memberFetch(`${base}/api/users`)).status, 403, "成员访问用户管理应 403");
 assert.equal((await memberFetch(`${base}/api/login-logs`)).status, 403, "成员访问登录审计应 403");
@@ -830,7 +832,7 @@ assert.equal(memberLogin2.status, 200, "重置后新密码应可登录");
 // 重新登录后拿到新的有效会话，同时恢复管理员会话
 const memberCookie2 = sessionCookie.split(";")[0];
 await post(`${base}/api/auth/login`, { username: "admin", password: "admin5678" });
-const memberFetch2 = (url, init) => originalFetch(url, { ...init, headers: { ...(init?.headers || {}), cookie: memberCookie2 } });
+const memberFetch2 = (url, init) => originalFetch(url, { ...init, headers: { ...(init?.headers || {}), cookie: memberCookie2,"X-ArtDB-Data-Epoch":smokeEpoch } });
 
 // 成员上传素材记录上传者；删除成员后素材保留且上传者为「已删除用户」
 const memberBuffer = await sharp({ create: { width: 64, height: 64, channels: 3, background: { r: 90, g: 40, b: 160 } } }).png().toBuffer();
@@ -884,7 +886,7 @@ assert.ok(successLog, "成员成功登录应记录审计");
   assert.equal(createdBody.name, "smoke-chrome-extension", "令牌应带备注");
   const pluginToken = createdBody.token;
 
-  const tokenFetch = (url, init) => originalFetch(url, { ...init, headers: { ...(init?.headers || {}), authorization: `Bearer ${pluginToken}` } });
+  const tokenFetch = (url, init) => originalFetch(url, { ...init, headers: { ...(init?.headers || {}), authorization: `Bearer ${pluginToken}`,"X-ArtDB-Data-Epoch":smokeEpoch } });
 
   // Bearer 令牌与 Cookie 会话等效
   const projectsViaToken = await tokenFetch(`${base}/api/projects`);
@@ -1161,6 +1163,41 @@ assert.match(extZip.headers.get("content-type") || "", /application\/zip/, "扩�
 assert.match(extZip.headers.get("content-disposition") || "", /attachment/, "扩展下载应声明 attachment");
 const zipBytes = Buffer.from(await extZip.arrayBuffer());
 assert.equal(zipBytes.slice(0, 2).toString(), "PK", "下载内容应为 zip 文件");
+
+// Exercise the real HTTP job lifecycle and stale-client rejection.
+{
+  const created = await fetch(`${base}/api/admin/backups/maintenance-check`, {method:"POST",headers:{"Idempotency-Key":"smoke-preparation-check"}});
+  assert.equal(created.status,202);
+  const job = await created.json();
+  let result;
+  for (let attempt=0;attempt<100;attempt++) {
+    result = (await json(await fetch(`${base}${job.statusUrl}`))).job;
+    if (["completed","failed"].includes(result.state)) break;
+    await new Promise(resolve=>setTimeout(resolve,30));
+  }
+  assert.ok(["completed","failed"].includes(result.state),"准备检查应安全结束");
+  assert.equal((await json(await fetch(`${base}/api/maintenance`))).maintenance.active,false);
+  assert.equal(JSON.parse(await readFile(path.join(tmp,"backup-jobs",`${job.jobId}.json`),"utf8")).state,result.state);
+  const again=await json(await fetch(`${base}/api/admin/backups/maintenance-check`,{method:"POST",headers:{"Idempotency-Key":"smoke-preparation-check"}}));
+  assert.equal(again.jobId,job.jobId);
+  assert.equal((await fetch(`${base}/api/admin/backups/export`,{method:"POST",body:"{}"})).status,400);
+  assert.equal((await fetch(`${base}/api/admin/backups/import`,{method:"POST"})).status,400);
+  assert.equal((await originalFetch(`${base}/api/projects`,{method:"POST",headers:{cookie:sessionCookie},body:'{"name":"stale"}'})).status,409,"旧客户端无代次写入必须拒绝");
+  const waitJob=async id=>{for(let i=0;i<300;i++){const j=(await json(await fetch(`${base}/api/admin/backups/jobs/${id}`))).job;if(["completed","failed","awaiting_confirmation","recovery_required"].includes(j.state))return j;await new Promise(r=>setTimeout(r,30));}throw new Error("备份任务超时");};
+  const exported=await json(await fetch(`${base}/api/admin/backups/export`,{method:"POST",headers:{"Idempotency-Key":"smoke-roundtrip-export"},body:JSON.stringify({type:"projects",projectIds:["project-visual-direction"]})}));
+  const exportResult=await waitJob(exported.jobId);assert.equal(exportResult.state,"completed",JSON.stringify(exportResult));
+  assert.equal((await json(await fetch(`${base}/api/maintenance`))).maintenance.active,false);
+  const zip=await fetch(`${base}${exportResult.downloadUrl}`);assert.equal(zip.status,200);
+  const received=await json(await fetch(`${base}/api/admin/backups/import`,{method:"POST",headers:{"Idempotency-Key":"smoke-roundtrip-import","Content-Type":"application/zip"},body:await zip.arrayBuffer()}));
+  const validated=await waitJob(received.jobId);assert.equal(validated.state,"awaiting_confirmation",JSON.stringify(validated));
+  const decisions={reportVersion:validated.report.version,projects:validated.report.projects.map(p=>({id:p.id,action:"copy"}))};
+  assert.equal((await fetch(`${base}/api/admin/backups/import/${received.jobId}/preview`,{method:"POST",body:JSON.stringify(decisions)})).status,200);
+  assert.equal((await fetch(`${base}/api/admin/backups/import/${received.jobId}/apply`,{method:"POST",body:JSON.stringify(decisions)})).status,202);
+  const imported=await waitJob(received.jobId);assert.equal(imported.state,"completed",JSON.stringify(imported));assert.equal(imported.result.newProjects,1);
+  assert.equal((await fetch(`${base}/api/projects`,{method:"POST",body:'{"name":"old epoch"}'})).status,409);
+  smokeEpoch=(await json(await fetch(`${base}/api/maintenance`))).maintenance.dataEpoch;
+  assert.equal((await fetch(`${base}/api/projects`,{method:"POST",body:'{"name":"new epoch"}'})).status,201);
+}
 
 console.log("✓ 全部通过：项目 / 工作区 / 上传 / 缩略图 / 原图 / 去重 / 改元数据 / 改维度名称 / 画板迁移与重复实例 / 安全替换图片 / 旧库标签迁移 / AI 打标(复用·裁决·降级·上传前建议) / 标签管理(重命名·合并·删除·清理) / AI 服务配置(状态·保存·掩码·测试连接·模型列表·环境变量覆盖) / 回收站(软删-列出-恢复-彻底删) / 公告(登录页·全局两份独立·公开读取·仅管理员可写·启用开关) / 账号系统(首次初始化·登录·权限隔离·成员管理·停用踢下线·重置密码·删除保留素材·登录审计·退出) / 视频(上传·异步转码·进度·时长·封面·Range/206·同类型替换·AI 拦截) / 扩展图片格式(GIF·SVG·AVIF·拒绝未知类型)");
 process.exit(0);

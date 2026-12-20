@@ -6,7 +6,10 @@ import { fileURLToPath } from "node:url";
 import { openDatabase } from "./db.js";
 import { createLocalDiskStore } from "./storage.js";
 import { handleApi } from "./routes.js";
-import { resetStaleTranscodes } from "./transcode.js";
+import { resetStaleTranscodes, pauseTranscodes, waitForTranscodesIdle } from "./transcode.js";
+import { createMaintenance } from "./maintenance.js";
+import { createBackupJobs } from "./backup-jobs.js";
+import { dataEpoch } from "./data-epoch.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(__dirname, "..");
@@ -19,8 +22,18 @@ const seedDemo = dev || process.env.SEED_DEMO === "1";
 
 const db = openDatabase(DB_PATH, { seedDemo });
 const store = createLocalDiskStore({ root: STORE_ROOT });
+const maintenance = createMaintenance(() => dataEpoch(db));
+const backupJobs = createBackupJobs({
+  db,dbPath:DB_PATH,
+  root: process.env.BACKUP_JOBS_DIR || path.join(path.dirname(DB_PATH), "backup-jobs"),
+  mediaRoot: STORE_ROOT, maintenance,
+  transcodes: { pause: pauseTranscodes, waitForIdle: waitForTranscodesIdle },
+  ...(process.env.BACKUP_JOB_RETENTION_DAYS ? { retentionDays: Number(process.env.BACKUP_JOB_RETENTION_DAYS) } : {}),
+  ...(process.env.BACKUP_DISK_RESERVE_BYTES ? { reserveBytes: Number(process.env.BACKUP_DISK_RESERVE_BYTES) } : {}),
+});
+await backupJobs.ready;
 // 上次进程中断时遗留的转码中记录重置为 failed（原文件仍在，用户可重新转码）
-resetStaleTranscodes(db, store);
+if (!maintenance.snapshot().active) resetStaleTranscodes(db, store);
 // Chrome 扩展安装包目录（仓库 extension/release/，随仓库分发，供页面下载）
 const extensionReleaseDir = path.resolve(appRoot, "..", "extension", "release");
 
@@ -157,7 +170,7 @@ const server = createServer(async (req, res) => {
       const clientIp = typeof forwarded === "string" && forwarded.trim()
         ? forwarded.split(",")[0].trim()
         : req.socket.remoteAddress || "";
-      const response = await handleApi(request, { db, store, clientIp, extensionReleaseDir });
+      const response = await handleApi(request, { db, store, clientIp, extensionReleaseDir, maintenance, backupJobs, enforceEpoch: true });
       sendResponse(res, response);
       return;
     }
@@ -179,3 +192,27 @@ server.listen(PORT, () => {
   console.log(`[artdatabase] STORE_ROOT=${STORE_ROOT}`);
   console.log(`[artdatabase] 示例数据写入=${seedDemo ? "开启" : "关闭（生产环境不会自动生成示例库）"}`);
 });
+
+let stopping = false;
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  pauseTranscodes();
+  // Stop accepting requests; admitted uploads and active ffmpeg jobs retain their resources.
+  const closed = new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  server.closeIdleConnections();
+  try {
+    await closed;
+    await maintenance.waitForIdle();
+    await waitForTranscodesIdle();
+    await backupJobs.waitForIdle();
+    await vite?.close();
+    db.close();
+    process.exit(0);
+  } catch (error) {
+    console.error("[artdatabase] 服务停止失败:", error);
+    process.exitCode = 1;
+  }
+}
+process.once("SIGTERM", () => { void shutdown(); });
+process.once("SIGINT", () => { void shutdown(); });

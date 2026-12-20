@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Eye } from "lucide-react";
-import { apiFetch, notifyUnauthorized } from "./api";
+import { apiFetch, notifyUnauthorized, cancelPendingMaintenanceWrites } from "./api";
 import { ArtDatabaseApp } from "./ArtDatabaseApp";
 import { AuthCard, AuthScreen, LoginForm, SetupForm } from "./components/auth/AuthCard";
 import type { LoginPayload, SetupPayload } from "./components/auth/AuthCard";
 import { Button, Spinner } from "./ui";
+import { useMaintenance } from "./useMaintenance";
+import { MaintenanceGate } from "./MaintenanceGate";
 
 export type SessionUser = {
   id: string;
@@ -17,12 +19,15 @@ export type SessionUser = {
 };
 
 export function AuthGate() {
+  const maintenance = useMaintenance();
+  const appOpened = useRef(false);
   const [booting, setBooting] = useState(true);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [guestBusy, setGuestBusy] = useState(false);
   const [announcement, setAnnouncement] = useState<{ text: string; enabled: boolean } | null>(null);
+  useEffect(() => { if (maintenance.stale && !maintenance.active) window.location.reload(); }, [maintenance.stale,maintenance.active]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -44,6 +49,7 @@ export function AuthGate() {
 
   useEffect(() => {
     const onUnauthorized = () => {
+      appOpened.current = false;
       setUser(null);
       setNeedsSetup(false);
       setMessage("登录已过期，请重新登录");
@@ -53,12 +59,13 @@ export function AuthGate() {
   }, []);
 
   async function logout() {
+    cancelPendingMaintenanceWrites();
     try {
       await apiFetch("/api/auth/logout", { method: "POST" });
     } catch {
       // 即使服务端失败也回到登录页
     }
-    setUser(null);
+    appOpened.current = false; setUser(null);
   }
 
   async function login(payload: LoginPayload) {
@@ -94,13 +101,13 @@ export function AuthGate() {
     }
   }
 
-  if (booting) {
+  if (booting || !maintenance.known) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-paper p-6">
         <AuthCard>
           <div className="flex items-center justify-center gap-2.5 py-2 text-md text-muted">
             <Spinner size={20} />
-            正在连接素材库…
+            {maintenance.unavailable ? "无法获取服务状态，正在重新连接…" : "正在连接素材库…"}
           </div>
         </AuthCard>
       </div>
@@ -108,7 +115,13 @@ export function AuthGate() {
   }
 
   if (user) {
-    return <ArtDatabaseApp user={user} onLogout={() => void logout()} />;
+    if (!maintenance.active) appOpened.current = true;
+    return <>
+      {appOpened.current ? <div inert={maintenance.active} className={maintenance.active ? "hidden" : undefined}>
+        <ArtDatabaseApp user={user} onLogout={() => void logout()} />
+      </div> : null}
+      {maintenance.active ? <MaintenanceGate admin={user.role === "admin"} since={maintenance.since} phase={maintenance.phase} onLogout={() => void logout()} /> : null}
+    </>;
   }
 
   const announcementText = announcement?.enabled ? announcement.text.trim() : "";
@@ -116,14 +129,14 @@ export function AuthGate() {
   return (
     <AuthScreen
       announcement={announcementText || null}
-      title={needsSetup ? "初始化管理员账号" : "登录素材库"}
-      description={needsSetup ? "首次使用需要创建管理员账号，用于管理成员与系统设置。" : "请输入账号密码访问团队素材库。"}
+      title={maintenance.active ? "维护中 · 仅管理员可登录" : needsSetup ? "初始化管理员账号" : "登录素材库"}
+      description={maintenance.active ? "成员和游客暂时无法登录。管理员登录后仅可查看任务进度。" : needsSetup ? "首次使用需要创建管理员账号，用于管理成员与系统设置。" : "请输入账号密码访问团队素材库。"}
       error={message}
     >
       {needsSetup ? <SetupForm onSubmit={setup} onError={setMessage} /> : (
         <>
           <LoginForm onSubmit={login} />
-          <div className="flex items-center gap-2 text-2xs text-faint" aria-hidden>
+          {!maintenance.active ? <><div className="flex items-center gap-2 text-2xs text-faint" aria-hidden>
             <span className="h-px flex-1 bg-line-soft" />或<span className="h-px flex-1 bg-line-soft" />
           </div>
           <Button
@@ -136,6 +149,7 @@ export function AuthGate() {
             {guestBusy ? "正在进入…" : "以游客身份浏览"}
           </Button>
           <p className="m-0 text-center text-xs text-muted">游客无需账号，可浏览全部项目内容，但不能编辑。</p>
+          </> : null}
         </>
       )}
     </AuthScreen>

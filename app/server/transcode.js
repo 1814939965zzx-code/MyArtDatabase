@@ -35,6 +35,19 @@ const VIDEO_ARGS = [
 
 const pending = [];
 let active = 0;
+let pauses = 0;
+const idleWaiters = new Set();
+
+/** Stop dispatching new jobs; let active ffmpeg/commit finish without holding a media lock. */
+export function pauseTranscodes() {
+  pauses += 1;
+  let released = false;
+  return () => { if (!released) { released = true; pauses -= 1; pump(); } };
+}
+
+export function waitForTranscodesIdle() {
+  return active === 0 ? Promise.resolve() : new Promise((resolve) => idleWaiters.add(resolve));
+}
 
 /** 把视频素材加入转码队列（调用方保证素材存在且 storage_key 有效）。 */
 export function enqueueVideoTranscode({ db, store, assetId }) {
@@ -56,13 +69,14 @@ export function resetStaleTranscodes(db, store) {
 }
 
 function pump() {
-  while (active < MAX_CONCURRENCY && pending.length > 0) {
+  while (!pauses && active < MAX_CONCURRENCY && pending.length > 0) {
     const job = pending.shift();
     active += 1;
     runJob(job)
       .catch(() => {})
       .finally(() => {
         active -= 1;
+        if (!active) { for (const resolve of idleWaiters) resolve(); idleWaiters.clear(); }
         pump();
       });
   }

@@ -43,6 +43,7 @@ export function migratePreviewPages(db) {
       left_label TEXT NOT NULL,
       right_label TEXT NOT NULL,
       sort_order INTEGER NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
       UNIQUE(page_id, id)
     );
     CREATE INDEX IF NOT EXISTS preview_dimensions_page_idx ON preview_dimensions(page_id);
@@ -59,6 +60,10 @@ export function migratePreviewPages(db) {
   `);
   // 同步所需的版本字段（幂等补列）：Page 级 revision + 每个坐标的 last_rev。
   {
+    // Existing libraries may already contain dimension descriptions. Keep that
+    // field in the canonical schema so backups preserve it across fresh installs.
+    const dimensionColumns = db.prepare("PRAGMA table_info(preview_dimensions)").all().map((column) => column.name);
+    if (!dimensionColumns.includes("description")) db.exec("ALTER TABLE preview_dimensions ADD COLUMN description TEXT NOT NULL DEFAULT ''");
     const pageColumns = db.prepare("PRAGMA table_info(preview_pages)").all().map((column) => column.name);
     if (!pageColumns.includes("revision")) db.exec("ALTER TABLE preview_pages ADD COLUMN revision INTEGER NOT NULL DEFAULT 0");
     const valueColumns = db.prepare("PRAGMA table_info(preview_dimension_values)").all().map((column) => column.name);

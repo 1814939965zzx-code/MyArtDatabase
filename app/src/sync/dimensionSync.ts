@@ -1,3 +1,4 @@
+import { apiRequest } from "../api";
 /**
  * 维度预览的同步适配器：键 = "素材id|维度id"，载荷 = 单个坐标值。
  * 提交时按素材分组为一次 PATCH /api/preview-values；合并时按坐标的 lastRev 比较。
@@ -18,7 +19,7 @@ export type PreviewPageLike = {
 export const dimensionKey = (assetId: string, dimensionId: string) => `${assetId}|${dimensionId}`;
 
 async function patchJson<T>(url: string, body: unknown): Promise<T> {
-  const response = await fetch(url, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const response = await apiRequest(url, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const data = await response.json() as T & { error?: string };
   if (!response.ok) throw new Error(data.error || "同步失败");
   return data;
