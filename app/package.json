@@ -11,7 +11,9 @@
     "build": "vite build",
     "start": "node server/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test test/preview-pages.test.mjs test/preview-grid.test.mjs test/preview-scale.test.mjs test/viewport-gestures.test.mjs test/sync-merge.test.mjs test/sync-outbox.test.mjs test/announcement-scopes.test.mjs test/maintenance.test.mjs test/maintenance-client.test.mjs test/backup-transfer.test.mjs && node test/api-smoke.mjs"
+    "db:status": "node server/migrate-database.js --status",
+    "db:migrate": "node server/migrate-database.js --apply",
+    "test": "node --experimental-strip-types --test test/preview-pages.test.mjs test/preview-grid.test.mjs test/preview-scale.test.mjs test/viewport-gestures.test.mjs test/sync-merge.test.mjs test/sync-outbox.test.mjs test/announcement-scopes.test.mjs test/maintenance.test.mjs test/maintenance-client.test.mjs test/backup-transfer.test.mjs test/db-migrations.test.mjs && node test/api-smoke.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^2.0.1",

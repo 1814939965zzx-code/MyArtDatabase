@@ -48,6 +48,7 @@ export function BackupJobCard({ job, readOnly = false, removing = false, preview
       {job.result?.noChanges ? <InlineMessage tone="success">本次未导入任何项目、素材或标签。</InlineMessage> : null}
       {warnings && (warnings.excludedTrash || warnings.excludedExamples) ? <p className="m-0 text-xs text-muted">已排除回收站素材 {warnings.excludedTrash ?? 0} 个、开发示例 {warnings.excludedExamples ?? 0} 个。</p> : null}
       {warnings?.detachedFrameItems ? <InlineMessage tone="warning">{warnings.detachedFrameItems} 个元素引用的 Frame 已不存在，将保留元素和坐标，仅解除失效归属。</InlineMessage> : null}
+      {warnings?.droppedLegacyDimensionValues ? <InlineMessage tone="warning">已忽略 {warnings.droppedLegacyDimensionValues} 条无所属项目素材的旧维度值。</InlineMessage> : null}
       {warnings?.cleanupFailed ? <InlineMessage tone="warning">任务已结束，但导出临时数据库未能清理，请检查服务器任务目录的写入权限。</InlineMessage> : null}
       {job.errorCode ? <InlineMessage tone="error">{ERRORS[job.errorCode] || job.errorMessage || "操作未完成，请检查服务器运行日志。"}</InlineMessage> : null}
       {!readOnly && (job.downloadUrl || job.beforeUrl || onRemove) ? <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line-soft pt-3">

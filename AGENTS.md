@@ -54,6 +54,7 @@
 | `app/server/auth.js` | 密码哈希（scrypt）、会话创建/解析、cookie、登录审计与插件令牌（创建/列表/吊销/Bearer 解析） |
 | `app/server/preview-pages.js` | 维度 Page 独立数据模型、v9 迁移与 Page/维度/素材引用/数值接口 |
 | `app/server/db.js` | SQLite 表结构、迁移与示例数据（含 users/sessions/login_logs/api_tokens） |
+| `app/server/db-migrations.js` / `migrate-database.js` | v10起顺序迁移、不可变历史校验、升级前系统快照、原子回滚与只读状态/离线升级命令 |
 | `app/server/tags.js` | 标签字典与素材-标签关联的共享读写 |
 | `app/server/ai.js` | AI 打标：配置读取、OpenAI 兼容调用、两轮标签复用裁决 |
 | `app/server/storage.js` | 原图/原视频和缩略图存储（图片走 sharp；视频原文件与转码产物共用存储键） |
@@ -89,6 +90,8 @@ npm test
 npm run build
 ```
 
+数据库只读状态：`npm run db:status`；停服务后的离线升级：`npm run db:migrate`。正常部署重启自动升级，无需额外执行命令。
+
 修改前端或共享类型时至少运行 `npm run typecheck`。修改接口、数据库或存储时至少运行 `npm test`。交付跨层功能前运行三项验证：
 
 ```bash
@@ -118,6 +121,8 @@ npm run build
 - 维护先阻止新请求并暂停转码派发，再等待在途写入和活动转码；等待时不得持有其完成所需的媒体锁。未知写任务或损坏任务日志在启动时保持维护，不能自动清理或宣称完成。
 - 任务运行目录默认数据库目录下 `backup-jobs/`，可用 `BACKUP_JOBS_DIR` 覆盖；`BACKUP_JOB_RETENTION_DAYS` 默认7，`BACKUP_DISK_RESERVE_BYTES` 默认1GiB。均为运行资产，预留不等于全备容量。导入先媒体后库，同事务写backup_commits；不能删除未知文件或日志强行解锁。
 - 普通业务写入强制校验X-ArtDB-Data-Epoch（鉴权和备份控制除外）；导入更新全局代次，旧草稿不能换新代次续传。扩展至少0.1.5，与网页和后端同步升级。
+- v10起结构变更必须在db-migrations.js追加连续编号迁移，不能修改已发布up函数；SCHEMA保持历史基线，新库也运行完整迁移链，不能先在SCHEMA加新列再让迁移重复加列。迁移内禁止手动COMMIT、外部IO或异步副作用。历史初始化使用嵌套savepoint，不得提交外层事务。未知高版本/历史校验不符直接停止，不能改user_version绕过。
+- 升级前快照默认数据库旁migration-backups/，可设MIGRATION_BACKUP_DIR；这是含账号的受限系统恢复资产，非用户ZIP，不提交、不分发。新迁移与版本记录、全局代次在同一事务提交。
 
 ## 文档维护
 

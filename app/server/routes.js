@@ -818,6 +818,7 @@ function removeAssetFromProject(request, { db }) {
   if (!projectId || !assetId) return Response.json({ error: "参数不完整" }, { status: 400 });
   transaction(db, () => {
     db.prepare("DELETE FROM project_assets WHERE project_id = ? AND asset_id = ?").run(projectId, assetId);
+    db.prepare("DELETE FROM asset_dimension_values WHERE project_id = ? AND asset_id = ?").run(projectId, assetId);
     db.prepare("UPDATE projects SET updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(projectId);
   });
   return Response.json({ ok: true });

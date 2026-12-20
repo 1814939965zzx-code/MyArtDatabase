@@ -27,6 +27,7 @@ tmp/
 # App runtime data (SQLite database and uploaded images)
 data/
 backup-jobs/
+migration-backups/
 .npm-cache/
 .wrangler/
 

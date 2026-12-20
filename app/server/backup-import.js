@@ -7,6 +7,7 @@ import { BACKUP_TABLES, BACKUP_FORMAT, BACKUP_FORMAT_VERSION } from "../shared/b
 import { extractArchive, hashFile, fail, KEY, freeBytes } from "./backup-archive.js";
 import { columns, rows, insertRow, projectSummary, requiresThumbnail, backupRows } from "./backup-export.js";
 import { changeDataEpoch } from "./data-epoch.js";
+import { DATABASE_SCHEMA_VERSION, LEGACY_SCHEMA_VERSION } from "./db-migrations.js";
 
 export function fingerprint(db){
   const hash=createHash("sha256");
@@ -34,7 +35,7 @@ export async function validateBackup({archive,directory,reserveBytes=0,progress=
   const entrySet=new Set(entries);
   if(!entries.includes("manifest.json")||!entries.includes("db.sqlite"))throw fail("缺少清单或数据库");
   const manifest=JSON.parse(await readFile(path.join(extracted,"manifest.json"),"utf8"));
-  if(manifest.format!==BACKUP_FORMAT||manifest.formatVersion!==BACKUP_FORMAT_VERSION||manifest.schemaVersion!==9||!Array.isArray(manifest.files))throw fail("不支持的备份格式或数据库版本");
+  if(manifest.format!==BACKUP_FORMAT||manifest.formatVersion!==BACKUP_FORMAT_VERSION||![LEGACY_SCHEMA_VERSION,DATABASE_SCHEMA_VERSION].includes(manifest.schemaVersion)||!Array.isArray(manifest.files))throw fail("不支持的备份格式或数据库版本，请使用兼容版本的程序");
   const declared=new Map();
   for(const f of manifest.files){
     if(typeof f.path!=="string"||!entrySet.has(f.path.toLowerCase())||declared.has(f.path.toLowerCase())||f.path==="manifest.json"
@@ -55,7 +56,7 @@ export async function validateBackup({archive,directory,reserveBytes=0,progress=
       const expected=columns(trusted,table),actual=columns(db,table);
       if(!actual.length||actual.some(c=>!expected.includes(c)))throw fail("数据库表或字段不兼容："+table);
     }
-    if(db.prepare("PRAGMA user_version").get().user_version!==9||db.prepare("PRAGMA integrity_check(1)").get().integrity_check!=="ok"||db.prepare("PRAGMA foreign_key_check").all().length)throw fail("数据库损坏或引用不完整");
+    if(db.prepare("PRAGMA user_version").get().user_version!==manifest.schemaVersion||db.prepare("PRAGMA integrity_check(1)").get().integrity_check!=="ok"||db.prepare("PRAGMA foreign_key_check").all().length)throw fail("数据库损坏、版本与清单不一致或引用不完整");
     const used=new Set(["db.sqlite"]);
     for(const asset of rows(db,"assets")){
       if(asset.deleted_at||!KEY.test(asset.storage_key??""))throw fail("包内包含回收站或非本地正式素材");
@@ -81,7 +82,12 @@ export async function validateBackup({archive,directory,reserveBytes=0,progress=
     }
     trusted.exec("COMMIT;PRAGMA foreign_keys=ON");
     if(trusted.prepare("PRAGMA foreign_key_check").all().length)throw fail("数据不符合当前引用约束");
-    if(trusted.prepare("SELECT 1 FROM asset_dimension_values v JOIN project_dimensions d ON d.id=v.dimension_id WHERE d.project_id<>v.project_id OR NOT EXISTS(SELECT 1 FROM project_assets pa WHERE pa.project_id=v.project_id AND pa.asset_id=v.asset_id)").get())throw fail("旧维度值不属于对应项目素材");
+    if(trusted.prepare("SELECT 1 FROM asset_dimension_values v JOIN project_dimensions d ON d.id=v.dimension_id WHERE d.project_id<>v.project_id").get())throw fail("旧维度值不属于对应项目素材");
+    const droppedLegacyDimensionValues=trusted.prepare("SELECT COUNT(*) AS n FROM asset_dimension_values v WHERE NOT EXISTS(SELECT 1 FROM project_assets pa WHERE pa.project_id=v.project_id AND pa.asset_id=v.asset_id)").get().n;
+    if(droppedLegacyDimensionValues){
+      trusted.prepare("DELETE FROM asset_dimension_values WHERE NOT EXISTS(SELECT 1 FROM project_assets pa WHERE pa.project_id=asset_dimension_values.project_id AND pa.asset_id=asset_dimension_values.asset_id)").run();
+      counts.asset_dimension_values-=droppedLegacyDimensionValues;
+    }
     for(const p of rows(trusted,"preview_pages")){
       const axes=JSON.parse(p.selected_axes);if(!Array.isArray(axes)||axes.length>3||new Set(axes).size!==axes.length||axes.some(id=>!trusted.prepare("SELECT 1 FROM preview_dimensions WHERE id=? AND page_id=?").get(id,p.id)))throw fail("Page 维度选择无效");
     }
@@ -109,9 +115,9 @@ export async function validateBackup({archive,directory,reserveBytes=0,progress=
       out.exec("PRAGMA foreign_keys=OFF");
       for(const table of BACKUP_TABLES)out.exec(trusted.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(table).sql);
       out.exec("BEGIN");for(const table of BACKUP_TABLES)for(const row of backupRows(trusted,table))insertRow(out,table,row);
-      out.exec("PRAGMA user_version=9;COMMIT");
+      out.exec(`PRAGMA user_version=${DATABASE_SCHEMA_VERSION};COMMIT`);
     }finally{out.close();}
-    return {counts,warnings:{...manifest.warnings,detachedFrameItems},createdAt:manifest.createdAt,scope:manifest.scope,validated,manifestHash:(await hashFile(path.join(extracted,"manifest.json"))).sha256};
+    return {counts,warnings:{...manifest.warnings,detachedFrameItems,droppedLegacyDimensionValues},createdAt:manifest.createdAt,scope:manifest.scope,sourceSchemaVersion:manifest.schemaVersion,schemaVersion:DATABASE_SCHEMA_VERSION,validated,manifestHash:(await hashFile(path.join(extracted,"manifest.json"))).sha256};
   }finally{db.close();trusted.close();}
 }
 

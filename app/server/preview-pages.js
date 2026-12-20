@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-function transaction(db, work) {
-  db.exec("BEGIN IMMEDIATE");
-  try { const result = work(); db.exec("COMMIT"); return result; }
-  catch (error) { db.exec("ROLLBACK"); throw error; }
+function transaction(db, work, nested = false) {
+  db.exec(nested ? "SAVEPOINT preview_migration" : "BEGIN IMMEDIATE");
+  try { const result = work(); db.exec(nested ? "RELEASE preview_migration" : "COMMIT"); return result; }
+  catch (error) { db.exec(nested ? "ROLLBACK TO preview_migration; RELEASE preview_migration" : "ROLLBACK"); throw error; }
 }
 
 export function createPreviewPage(db, projectId, name = "Page 1") {
@@ -13,7 +13,7 @@ export function createPreviewPage(db, projectId, name = "Page 1") {
 }
 
 // v9：旧项目维度快照迁入默认 Page。保留旧 API 表，供已有客户端继续使用。
-export function migratePreviewPages(db) {
+export function migratePreviewPages(db, { nested = false } = {}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS preview_pages (
       id TEXT PRIMARY KEY NOT NULL,
@@ -75,7 +75,7 @@ export function migratePreviewPages(db) {
       transaction(db, () => {
         db.exec("ALTER TABLE preview_page_assets ADD COLUMN like_rating INTEGER NOT NULL DEFAULT 0");
         db.exec("UPDATE preview_page_assets SET like_rating = 1 WHERE liked = 1");
-      });
+      }, nested);
     }
     if (!pageAssetColumns.includes("like_order")) db.exec("ALTER TABLE preview_page_assets ADD COLUMN like_order INTEGER NOT NULL DEFAULT 0");
   }
@@ -96,7 +96,7 @@ export function migratePreviewPages(db) {
       db.prepare("UPDATE preview_pages SET selected_axes = ? WHERE id = ?").run(JSON.stringify(axes), page.id);
     }
     db.exec("PRAGMA user_version = 9");
-  });
+  }, nested);
 }
 
 const bad = (error, status = 400) => Response.json({ error }, { status });

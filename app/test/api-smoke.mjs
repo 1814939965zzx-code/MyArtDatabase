@@ -1197,6 +1197,17 @@ assert.equal(zipBytes.slice(0, 2).toString(), "PK", "下载内容应为 zip 文�
   assert.equal((await fetch(`${base}/api/projects`,{method:"POST",body:'{"name":"old epoch"}'})).status,409);
   smokeEpoch=(await json(await fetch(`${base}/api/maintenance`))).maintenance.dataEpoch;
   assert.equal((await fetch(`${base}/api/projects`,{method:"POST",body:'{"name":"new epoch"}'})).status,201);
+
+  // Removing an asset from a project must also clear the legacy dimension values.
+  const cleanupProject=(await json(await fetch(`${base}/api/projects`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:"维度值清理回归"})}))).project.id;
+  const cleanupDim=await json(await post(`${base}/api/dimensions`,{projectId:cleanupProject,leftLabel:"左",rightLabel:"右"}));
+  assert.equal(cleanupDim.dimension.projectId,cleanupProject);
+  assert.equal((await post(`${base}/api/project-assets`,{assetId:"asset-01",projectIds:[cleanupProject]})).status,200);
+  const orphanDbPath=path.join(tmp,"app.db");let orphanDb=new DatabaseSync(orphanDbPath,{readOnly:true});
+  assert.equal(orphanDb.prepare("SELECT COUNT(*) AS n FROM asset_dimension_values WHERE project_id=?").get(cleanupProject).n,1);orphanDb.close();
+  assert.equal((await fetch(`${base}/api/project-assets?projectId=${cleanupProject}&assetId=asset-01`,{method:"DELETE"})).status,200);
+  orphanDb=new DatabaseSync(orphanDbPath,{readOnly:true});
+  assert.equal(orphanDb.prepare("SELECT COUNT(*) AS n FROM asset_dimension_values WHERE project_id=?").get(cleanupProject).n,0,"移出项目应同时删除旧维度值");orphanDb.close();
 }
 
 console.log("✓ 全部通过：项目 / 工作区 / 上传 / 缩略图 / 原图 / 去重 / 改元数据 / 改维度名称 / 画板迁移与重复实例 / 安全替换图片 / 旧库标签迁移 / AI 打标(复用·裁决·降级·上传前建议) / 标签管理(重命名·合并·删除·清理) / AI 服务配置(状态·保存·掩码·测试连接·模型列表·环境变量覆盖) / 回收站(软删-列出-恢复-彻底删) / 公告(登录页·全局两份独立·公开读取·仅管理员可写·启用开关) / 账号系统(首次初始化·登录·权限隔离·成员管理·停用踢下线·重置密码·删除保留素材·登录审计·退出) / 视频(上传·异步转码·进度·时长·封面·Range/206·同类型替换·AI 拦截) / 扩展图片格式(GIF·SVG·AVIF·拒绝未知类型)");

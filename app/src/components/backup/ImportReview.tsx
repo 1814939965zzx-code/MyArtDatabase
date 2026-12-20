@@ -37,6 +37,7 @@ export function ImportReview({ job, choices, orphans, unusedTags, confirmed, pre
     <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2 text-sm font-semibold text-ink"><CheckCircle2 size={16} className="text-success" aria-hidden />备份校验通过</div><Badge tone="sage" size="md">第 2 步 · 核对导入内容</Badge></div>
     <BackupStats items={[{ label: "包内项目", value: report.projects.length }, { label: "包内素材", value: report.assetCount }, { label: "原本无项目素材", value: report.orphanCount }, { label: "未使用标签", value: report.unusedTagCount }]} />
     {job.summary?.warnings?.detachedFrameItems ? <InlineMessage tone="warning">{job.summary.warnings.detachedFrameItems} 个元素引用的 Frame 已不存在。导入保留元素和原坐标，仅解除失效归属。</InlineMessage> : null}
+    {job.summary?.warnings?.droppedLegacyDimensionValues ? <InlineMessage tone="warning">{job.summary.warnings.droppedLegacyDimensionValues} 条旧维度值对应的素材已不属于项目，导入时会忽略这些历史值。</InlineMessage> : null}
     <div className="flex flex-col gap-3">
       {report.projects.map((project, index) => {
         const choice = choices.find(item => item.id === project.id);

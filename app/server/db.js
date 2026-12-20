@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { normalizeTag } from "./tags.js";
 import { migratePreviewPages } from "./preview-pages.js";
-import { ensureBackupSchema } from "./data-epoch.js";
+import { ensureBackupSchema, changeDataEpoch } from "./data-epoch.js";
+import { createMigrationBackup, databaseMigrationStatus, runDatabaseMigrations } from "./db-migrations.js";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -157,7 +158,7 @@ CREATE INDEX IF NOT EXISTS api_tokens_user_idx ON api_tokens(user_id);
 function allowRepeatedCanvasAssets(db) {
   const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'canvas_items'").get();
   if (!row?.sql || !/UNIQUE\s*\(\s*canvas_id\s*,\s*asset_id\s*\)/i.test(row.sql)) return;
-  db.exec("BEGIN IMMEDIATE");
+  db.exec("SAVEPOINT legacy_initialization");
   try {
     db.exec(`
       CREATE TABLE canvas_items_next (
@@ -179,14 +180,15 @@ function allowRepeatedCanvasAssets(db) {
       DROP TABLE canvas_items;
       ALTER TABLE canvas_items_next RENAME TO canvas_items;
       CREATE INDEX canvas_items_canvas_idx ON canvas_items(canvas_id);
-      COMMIT;
+      RELEASE legacy_initialization;
     `);
   } catch (error) {
-    db.exec("ROLLBACK");
+    db.exec("ROLLBACK TO legacy_initialization; RELEASE legacy_initialization");
     throw error;
   }
 }
 
+// Historical v1-v9 compatibility only. New versions belong in db-migrations.js.
 // 基础表迁移至 v8；维度 Page 的 v9 在示例数据初始化之后单独迁移。
 const SCHEMA_VERSION = 8;
 
@@ -219,7 +221,7 @@ function migrateSchema(db) {
         .map((row) => [normalizeTag(row.name), row.id]));
       const insertTag = db.prepare("INSERT INTO tags (id, name, source) VALUES (?, ?, 'manual')");
       const insertLink = db.prepare("INSERT OR IGNORE INTO asset_tags (asset_id, tag_id, position, source) VALUES (?, ?, ?, 'manual')");
-      db.exec("BEGIN");
+      db.exec("SAVEPOINT legacy_initialization");
       try {
         for (const row of rows) {
           String(row.tags || "").split(",").map((tag) => tag.trim()).filter(Boolean).forEach((name, index) => {
@@ -234,9 +236,9 @@ function migrateSchema(db) {
           });
         }
         db.exec("ALTER TABLE assets DROP COLUMN tags");
-        db.exec("COMMIT");
+        db.exec("RELEASE legacy_initialization");
       } catch (error) {
-        db.exec("ROLLBACK");
+        db.exec("ROLLBACK TO legacy_initialization; RELEASE legacy_initialization");
         throw error;
       }
     }
@@ -271,7 +273,7 @@ function migrateSchema(db) {
         "x", "y", "width", "height", "z_index", "rotation",
         cols.has("payload") ? "payload" : "NULL AS payload",
       ].join(", ");
-      db.exec("BEGIN");
+      db.exec("SAVEPOINT legacy_initialization");
       try {
         db.exec(`
           CREATE TABLE canvas_items_next (
@@ -294,9 +296,9 @@ function migrateSchema(db) {
           ALTER TABLE canvas_items_next RENAME TO canvas_items;
           CREATE INDEX canvas_items_canvas_idx ON canvas_items(canvas_id);
         `);
-        db.exec("COMMIT");
+        db.exec("RELEASE legacy_initialization");
       } catch (error) {
-        db.exec("ROLLBACK");
+        db.exec("ROLLBACK TO legacy_initialization; RELEASE legacy_initialization");
         throw error;
       }
     } else {
@@ -352,7 +354,7 @@ const SEED_ASSETS = [
 function seed(db) {
   const row = db.prepare("SELECT COUNT(*) AS count FROM projects").get();
   if (row.count > 0) return;
-  db.exec("BEGIN");
+  db.exec("SAVEPOINT legacy_initialization");
   try {
     db.prepare("INSERT INTO projects (id, name, description) VALUES (?, ?, ?)")
       .run("project-visual-direction", "机器人视觉方向", "收集机器人产品与视觉语言参考");
@@ -386,9 +388,9 @@ function seed(db) {
         insertAssetTag.run(id, tagId, tagIndex);
       });
     });
-    db.exec("COMMIT");
+    db.exec("RELEASE legacy_initialization");
   } catch (error) {
-    db.exec("ROLLBACK");
+    db.exec("ROLLBACK TO legacy_initialization; RELEASE legacy_initialization");
     throw error;
   }
 }
@@ -407,14 +409,14 @@ function migrateAnnouncementScopes(db) {
     INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, COALESCE(?, CURRENT_TIMESTAMP))
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
   `);
-  db.exec("BEGIN");
+  db.exec("SAVEPOINT legacy_initialization");
   try {
     if (!read("announcement.login.text") && legacyText) upsert.run("announcement.login.text", legacyText.value, legacyText.updatedAt);
     if (!read("announcement.login.enabled") && legacyEnabled) upsert.run("announcement.login.enabled", legacyEnabled.value, legacyEnabled.updatedAt);
     db.prepare("DELETE FROM app_settings WHERE key IN ('announcement.text', 'announcement.enabled')").run();
-    db.exec("COMMIT");
+    db.exec("RELEASE legacy_initialization");
   } catch (error) {
-    db.exec("ROLLBACK");
+    db.exec("ROLLBACK TO legacy_initialization; RELEASE legacy_initialization");
     throw error;
   }
 }
@@ -430,25 +432,42 @@ function ensureAssetHashColumns(db) {
       AND (transcode_status IS NOT NULL OR mime_type LIKE 'video/%')`).run();
 }
 
-export function openDatabase(dbPath, { seedDemo = false } = {}) {
+/** 旧版移出项目时没有删除旧维度表，清掉已经不属于该项目的存量值。 */
+function cleanupOrphanAssetDimensionValues(db) {
+  const { changes } = db.prepare(`DELETE FROM asset_dimension_values
+    WHERE NOT EXISTS (SELECT 1 FROM project_assets pa
+      WHERE pa.project_id = asset_dimension_values.project_id AND pa.asset_id = asset_dimension_values.asset_id)`).run();
+  if (changes) console.log(`[artdatabase] 已清理 ${changes} 条无项目关联的旧维度值`);
+}
+
+export function openDatabase(dbPath, { seedDemo = false, migrationBackupDir = process.env.MIGRATION_BACKUP_DIR } = {}) {
   if (dbPath !== ":memory:") mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
-  // Backup imports commit from a worker-thread connection while admin requests
-  // still read sessions on this connection. Wait for that short write instead
-  // of immediately failing with SQLITE_BUSY (SQLite's default is zero).
-  db.exec("PRAGMA busy_timeout = 30000");
-  db.exec("PRAGMA foreign_keys = ON");
-  db.exec(SCHEMA);
-  // 旧版本限制同一素材在一张画板只能出现一次。事务迁移保留全部既有元素，
-  // 只移除该唯一约束，使每次放置都由独立的 canvas_items.id 表示。
-  migrateSchema(db);
-  migrateAnnouncementScopes(db);
-  allowRepeatedCanvasAssets(db);
-  // 示例数据只允许在开发模式或显式开启时写入；生产环境绝不自动写入，
-  // 否则空库/路径配置错误会被静默伪装成“示例素材库”。
-  if (seedDemo) seed(db);
-  migratePreviewPages(db);
-  ensureAssetHashColumns(db);
-  ensureBackupSchema(db);
-  return db;
+  db.exec("PRAGMA busy_timeout = 30000; PRAGMA foreign_keys = ON");
+  let backupPath = null;
+  try {
+    const status = databaseMigrationStatus(db);
+    if (status.pending.length) backupPath = createMigrationBackup(db, dbPath, migrationBackupDir);
+    const result = runDatabaseMigrations(db, { initialize() {
+      db.exec(SCHEMA);
+      migrateSchema(db);
+      migrateAnnouncementScopes(db);
+      allowRepeatedCanvasAssets(db);
+      // Demo data is still opt-in; migrations never enable it in production.
+      if (seedDemo) seed(db);
+      migratePreviewPages(db, { nested: true });
+      ensureAssetHashColumns(db);
+      ensureBackupSchema(db);
+      cleanupOrphanAssetDimensionValues(db);
+    }, afterUpgrade() { changeDataEpoch(db); } });
+    if (backupPath) console.log("[artdatabase] 数据库升级前系统快照：" + backupPath);
+    if (result.fromVersion !== result.toVersion && dbPath !== ":memory:") {
+      console.log("[artdatabase] 数据库结构已升级 v" + result.fromVersion + " → v" + result.toVersion);
+    }
+    return db;
+  } catch (error) {
+    db.close();
+    if (backupPath) console.error("[artdatabase] 数据库升级失败，原事务已回滚；系统快照：" + backupPath);
+    throw error;
+  }
 }

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { openDatabase } from "../server/db.js";
+import { DATABASE_SCHEMA_VERSION } from "../server/db-migrations.js";
 import { createUser, createSession, sessionCookieHeader } from "../server/auth.js";
 import { migratePreviewPages } from "../server/preview-pages.js";
 import { handleApi } from "../server/routes.js";
@@ -29,8 +30,24 @@ test("v9旧库幂等补维度说明列，已有说明不被覆盖",()=>{
     assert.equal(db.prepare("SELECT description FROM preview_dimensions WHERE id='d'").get().description,"");
     db.prepare("UPDATE preview_dimensions SET description=? WHERE id='d'").run("原有说明");migratePreviewPages(db);migratePreviewPages(db);
     assert.equal(db.prepare("SELECT description FROM preview_dimensions WHERE id='d'").get().description,"原有说明");
-    assert.equal(db.prepare("PRAGMA user_version").get().user_version,9);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version,DATABASE_SCHEMA_VERSION);
   }finally{db.close();}
+});
+
+test("打开数据库时幂等清理已移出项目后遗留的旧维度值",async()=>{
+  const dir=await mkdtemp(path.join(os.tmpdir(),"artdb-orphan-cleanup-"));const file=path.join(dir,"app.db");let db;
+  try{
+    db=openDatabase(file);
+    db.exec(`INSERT INTO projects(id,name) VALUES('p','P');
+      INSERT INTO assets(id,name,file_name) VALUES('kept','保留','kept.png'),('removed','已移出','removed.png');
+      INSERT INTO project_dimensions(id,project_id,left_label,right_label,sort_order) VALUES('d','p','左','右',0);
+      INSERT INTO project_assets(project_id,asset_id) VALUES('p','kept');
+      INSERT INTO asset_dimension_values(project_id,asset_id,dimension_id,value) VALUES('p','kept','d',620),('p','removed','d',500);`);
+    db.close();db=openDatabase(file);
+    assert.deepEqual(db.prepare("SELECT asset_id,value FROM asset_dimension_values ORDER BY asset_id").all().map(r=>({...r})),[{asset_id:"kept",value:620}]);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM assets").get().n,2,"清理不能删除素材本身");
+    db.close();db=openDatabase(file);assert.equal(db.prepare("SELECT COUNT(*) AS n FROM asset_dimension_values").get().n,1,"重复打开应保持幂等");
+  }finally{db?.close();await rm(dir,{recursive:true,force:true});}
 });
 
 test("旧项目迁移保留素材、维度、坐标且重开幂等，不复活已删除的 Page", async () => {
@@ -42,12 +59,12 @@ test("旧项目迁移保留素材、维度、坐标且重开幂等，不复活�
     // 模拟没有 Page 表的 v8 数据库，并保留一条不再属于项目的历史维度值。
     db.exec(`DROP TABLE preview_dimension_values; DROP TABLE preview_dimensions;
       DROP TABLE preview_page_assets; DROP TABLE preview_pages;
-      DELETE FROM project_assets WHERE asset_id = 'asset-08'; PRAGMA user_version = 8`);
+      DELETE FROM project_assets WHERE asset_id = 'asset-08'; DROP TABLE schema_migrations; PRAGMA user_version = 8`);
     const dimensions = db.prepare("SELECT * FROM project_dimensions ORDER BY id").all();
     const values = db.prepare("SELECT * FROM asset_dimension_values ORDER BY project_id, asset_id, dimension_id").all();
     db.close();
     db = openDatabase(file);
-    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 9);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, DATABASE_SCHEMA_VERSION);
     const pages = db.prepare("SELECT * FROM preview_pages").all();
     assert.equal(pages.length, db.prepare("SELECT COUNT(*) AS n FROM projects").get().n);
     for (const page of pages) {

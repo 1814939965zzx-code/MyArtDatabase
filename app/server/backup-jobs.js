@@ -8,6 +8,7 @@ import { pipeline } from "node:stream/promises";
 import { createWriteStream, constants as fsConstants } from "node:fs";
 import { mkdir, open, stat, link, unlink, rm, copyFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
+import { DATABASE_SCHEMA_VERSION, LEGACY_SCHEMA_VERSION } from "./db-migrations.js";
 import { buildReport, importPlan, fingerprint } from "./backup-import.js";
 import { requiresThumbnail } from "./backup-export.js";
 import { fail, KEY, hashFile, freeBytes, requireSpace, syncFile, syncDirectory } from "./backup-archive.js";
@@ -72,7 +73,7 @@ export function createBackupJobs({root,mediaRoot,maintenance,transcodes,db,dbPat
     catch(error){if(error.code==="ENOENT")return false;throw error;}
     if(!info.isFile()||info.size<=0)return false;
     const manifest=JSON.parse(readFileSync(path.join(directory(job.id),"manifest.json"),"utf8"));
-    if(manifest?.format!==BACKUP_FORMAT||manifest.formatVersion!==BACKUP_FORMAT_VERSION||manifest.schemaVersion!==9||!Array.isArray(manifest.files)||!manifest.counts)throw fail("已完成导出包的清单无效","RECOVERY_REQUIRED");
+    if(manifest?.format!==BACKUP_FORMAT||manifest.formatVersion!==BACKUP_FORMAT_VERSION||![LEGACY_SCHEMA_VERSION,DATABASE_SCHEMA_VERSION].includes(manifest.schemaVersion)||!Array.isArray(manifest.files)||!manifest.counts)throw fail("已完成导出包的清单无效","RECOVERY_REQUIRED");
     job.summary={counts:manifest.counts,warnings:manifest.warnings??{}};
     job.state=job.stage="completed";delete job.errorCode;delete job.errorMessage;save(job);return true;
   }

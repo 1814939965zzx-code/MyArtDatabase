@@ -34,7 +34,7 @@ export const BACKUP_CODES = Object.freeze({
  * result?: {jobFreeBytes?: number, mediaFreeBytes?: number, reserveBytes?: number, newAssets?:number,
  * reusedAssets?:number,newProjects?:number,overwrittenProjects?:number,skippedProjects?:number,noChanges?:boolean,dataEpoch?:string},
  * errorMessage?:string,downloadUrl?:string,beforeUrl?:string,expiresAt?:string,
- * summary?:{warnings?:{excludedTrash?:number,excludedExamples?:number,detachedFrameItems?:number,cleanupFailed?:boolean},counts?:Object<string,number>},
+ * summary?:{warnings?:{excludedTrash?:number,excludedExamples?:number,detachedFrameItems?:number,droppedLegacyDimensionValues?:number,cleanupFailed?:boolean},counts?:Object<string,number>},
  * report?: {version:string,assetCount:number,duplicateCount:number,trashedDuplicates:number,orphanCount:number,unusedTagCount:number,
  * projects:Array<{id:string,name:string,description:string,updatedAt:string,contentUpdatedAt:string,pageCount:number,dimensionCount:number,canvasCount:number,pageRevision:number,archivedAt?:string,assetCount:number,defaultAction:string,
  * candidates:Array<{id:string,name:string,description:string,updatedAt:string,contentUpdatedAt:string,pageCount:number,dimensionCount:number,canvasCount:number,pageRevision:number,assetCount:number,match:string}>}>}}} BackupJob */

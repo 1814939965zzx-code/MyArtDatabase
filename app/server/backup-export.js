@@ -96,9 +96,10 @@ export async function exportBackup({dbPath,mediaRoot,directory,scope,reserveByte
     }
     const counts=Object.fromEntries(BACKUP_TABLES.map(t=>[t,db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get().n]));
     const projects=rows(db,"projects").map(p=>({...p,projectId:p.id,originProjectId:p.origin_project_id??p.id,...projectSummary(db,p)}));
+    const schemaVersion=db.prepare("PRAGMA user_version").get().user_version;
     db.exec(`VACUUM INTO '${final.replaceAll("'","''")}'`);db.close();db=null;
     files.unshift({path:"db.sqlite",...await hashFile(final)});
-    const manifest={format:BACKUP_FORMAT,formatVersion:BACKUP_FORMAT_VERSION,schemaVersion:9,createdAt:new Date().toISOString(),source:{appVersion:"0.1.0"},scope:{...scope,includeTrash:false},projects,counts,files,warnings:{excludedTrash,excludedExamples}};
+    const manifest={format:BACKUP_FORMAT,formatVersion:BACKUP_FORMAT_VERSION,schemaVersion,createdAt:new Date().toISOString(),source:{appVersion:"0.1.0"},scope:{...scope,includeTrash:false},projects,counts,files,warnings:{excludedTrash,excludedExamples}};
     const manifestJson=JSON.stringify(manifest);
     if(Buffer.byteLength(manifestJson)>16*1024**2||files.length+1>1000000)throw fail("文件清单超出当前校验器安全容量，未发布不完整备份","BACKUP_RESOURCE_LIMIT");
     const manifestFile=path.join(directory,"manifest.json");await writeFile(manifestFile,manifestJson,{mode:0o600});

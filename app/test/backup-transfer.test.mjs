@@ -231,6 +231,40 @@ test("导入提交遇到并发读事务会等待锁释放，不因默认零超�
   }finally{a?.db.close();b?.db.close();await rm(root,{recursive:true,force:true});}
 });
 
+test("v9旧包缺说明列仍可导入v10，转换只写校验副本且不导入迁移日志",async()=>{
+  const root=await mkdtemp(path.join(tmpdir(),"artdb-old-package-"));let a,b;
+  try{
+    a=await instance(root,"a");b=await instance(root,"b");
+    a.db.exec("INSERT INTO projects(id,name) VALUES('p','旧项目');INSERT INTO preview_pages(id,project_id,name) VALUES('page','p','旧Page');INSERT INTO preview_dimensions(id,page_id,left_label,right_label,sort_order) VALUES('d','page','左','右',0);ALTER TABLE preview_dimensions DROP COLUMN description;PRAGMA user_version=9");
+    await asset(a,"old-image","red");a.db.exec("INSERT INTO project_assets(project_id,asset_id) VALUES('p','old-image')");
+    const ex=a.jobs.startExport("old-schema-export",{type:"all"});await a.jobs.waitForIdle();assert.equal(a.jobs.get(ex.id).state,"completed");
+    const job=await upload(b,a.jobs.file(ex.id),"old-schema-upload");
+    assert.equal(job.summary.sourceSchemaVersion,9);assert.equal(job.summary.schemaVersion,10);
+    b.jobs.apply(job.id,choices(job));await b.jobs.waitForIdle();assert.equal(b.jobs.get(job.id).state,"completed");
+    assert.equal(b.db.prepare("SELECT description FROM preview_dimensions").get().description,"");
+    assert.equal(b.db.prepare("SELECT COUNT(*) AS n FROM schema_migrations").get().n,1);
+    assert.equal(a.db.prepare("PRAGMA user_version").get().user_version,9);
+    const manifest=JSON.parse(await readFile(path.join(a.jobsRoot,ex.id,"manifest.json"),"utf8"));assert.equal(manifest.schemaVersion,9);
+    const packaged=new DatabaseSync(path.join(a.jobsRoot,ex.id,"db.sqlite"),{readOnly:true});assert.equal(packaged.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name='schema_migrations'").get().n,0);packaged.close();
+  }finally{a?.db.close();b?.db.close();await rm(root,{recursive:true,force:true});}
+});
+
+test("导入忽略历史遗留的孤儿维度值并保留对应项目的有效值",async()=>{
+  const root=await mkdtemp(path.join(tmpdir(),"artdb-orphan-value-"));let a,b;
+  try{
+    a=await instance(root,"a");b=await instance(root,"b");
+    a.db.exec("INSERT INTO projects(id,name) VALUES('p','P');INSERT INTO project_dimensions(id,project_id,left_label,right_label,sort_order) VALUES('d','p','左','右',0)");
+    await asset(a,"kept","red");await asset(a,"orphan","blue");
+    a.db.exec("INSERT INTO project_assets(project_id,asset_id) VALUES('p','kept');INSERT INTO asset_dimension_values(project_id,asset_id,dimension_id,value) VALUES('p','kept','d',620),('p','orphan','d',500)");
+    const ex=a.jobs.startExport("orphan-export-1",{type:"all"});await a.jobs.waitForIdle();const job=await upload(b,a.jobs.file(ex.id),"orphan-upload-1");
+    assert.equal(job.summary.warnings.droppedLegacyDimensionValues,1);assert.equal(job.summary.counts.asset_dimension_values,1,"有效维度值不能被删");
+    b.jobs.apply(job.id,choices(job));await b.jobs.waitForIdle();assert.equal(b.jobs.get(job.id).state,"completed",JSON.stringify(b.jobs.get(job.id)));
+    assert.equal(b.db.prepare("SELECT COUNT(*) AS n FROM assets").get().n,2,"孤儿素材仍作为全局素材保留");
+    assert.deepEqual(b.db.prepare("SELECT a.name,v.value FROM asset_dimension_values v JOIN assets a ON a.id=v.asset_id").all().map(r=>({...r})),[{name:"kept",value:620}]);
+    assert.equal(a.db.prepare("SELECT COUNT(*) AS n FROM asset_dimension_values").get().n,2,"迁移容错只作用于目标副本，不改源库");
+  }finally{a?.db.close();b?.db.close();await rm(root,{recursive:true,force:true});}
+});
+
 test("ZIP拒绝重复路径、符号链接、过高压缩比与路径穿越",async()=>{
   const root=await mkdtemp(path.join(tmpdir(),"artdb-zip-"));
   const pack=async(name,add)=>{const file=path.join(root,name+".zip"),zip=new yazl.ZipFile();const done=pipeline(zip.outputStream,createWriteStream(file));add(zip);zip.end({forceZip64Format:true});await done;return file;};
