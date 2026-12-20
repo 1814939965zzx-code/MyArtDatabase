@@ -433,6 +433,10 @@ function ensureAssetHashColumns(db) {
 export function openDatabase(dbPath, { seedDemo = false } = {}) {
   if (dbPath !== ":memory:") mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
+  // Backup imports commit from a worker-thread connection while admin requests
+  // still read sessions on this connection. Wait for that short write instead
+  // of immediately failing with SQLITE_BUSY (SQLite's default is zero).
+  db.exec("PRAGMA busy_timeout = 30000");
   db.exec("PRAGMA foreign_keys = ON");
   db.exec(SCHEMA);
   // 旧版本限制同一素材在一张画板只能出现一次。事务迁移保留全部既有元素，

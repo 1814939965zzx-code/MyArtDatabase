@@ -137,6 +137,18 @@ test("转码暂停可嵌套，未释放全部暂停时不能派发排队任务",
   a(); assert.equal(started,0); b(); await waitForTranscodesIdle(); assert.equal(started,1);
 });
 
+test("数据库连接启用 busy_timeout，API 鉴权遇到 SQLITE_BUSY 仍返回 JSON", async () => {
+  const f = await fixture();
+  try {
+    assert.equal(f.db.prepare("PRAGMA busy_timeout").get().timeout, 30000);
+    const ctx = { db: { prepare() { throw Object.assign(new Error("database is locked"), { code: "ERR_SQLITE_ERROR", errcode: 5 }); } }, maintenance: createMaintenance() };
+    const response = await handleApi(new Request("http://localhost/api/admin/backups", { headers: { cookie: "artdb_session=busy" } }), ctx);
+    assert.equal(response.status, 503);
+    assert.match(response.headers.get("content-type") || "", /application\/json/);
+    assert.equal((await response.json()).code, "DATABASE_BUSY");
+  } finally { await f.close(); }
+});
+
 test("真实进程重启先恢复维护门禁，不重置未决写任务的素材记录", async () => {
   const root=await mkdtemp(path.join(tmpdir(),"artdb-maintenance-boot-"));
   let child;

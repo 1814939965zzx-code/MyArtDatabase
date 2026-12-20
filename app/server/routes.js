@@ -1741,7 +1741,7 @@ async function dispatchApi(request, ctx) {
 }
 
 /** One admission boundary for every route, including slow upload/AI/hash requests. */
-export async function handleApi(request, ctx) {
+async function handleApiRequest(request, ctx) {
   const { pathname } = new URL(request.url);
   const method = request.method;
   const maintenance = ctx.maintenance;
@@ -1811,4 +1811,15 @@ export async function handleApi(request, ctx) {
   if (writes && maintenance && !release && !allowed) return maintenance.response();
   try { return await dispatchApi(request, ctx); }
   finally { release?.(); }
+}
+
+/** API clients always receive JSON, including unexpected pre-dispatch failures. */
+export async function handleApi(request, ctx) {
+  try { return await handleApiRequest(request, ctx); }
+  catch (error) {
+    console.error("[artdatabase] API 请求失败:", error);
+    const busy = /database is locked|database table is locked/i.test(String(error?.message ?? "")) || [5, 6].includes(error?.errcode);
+    return Response.json({ error: busy ? "数据库正忙，请稍后重试" : "请求失败", code: busy ? "DATABASE_BUSY" : error?.code ?? "API_ERROR" },
+      { status: busy ? 503 : 500, headers: { "Cache-Control": "no-store" } });
+  }
 }

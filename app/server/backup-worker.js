@@ -7,7 +7,7 @@ try{
   let result;
   if(workerData.action==="commit"){
     const {dbPath,validated,plan,mediaMap,jobId}=workerData.options;const db=new DatabaseSync(dbPath),source=new DatabaseSync(validated,{readOnly:true});
-    try{db.exec("PRAGMA foreign_keys=ON;PRAGMA synchronous=FULL");result=commitImport(db,source,plan,mediaMap,jobId);}finally{db.close();source.close();}
+    try{db.exec("PRAGMA busy_timeout=30000;PRAGMA foreign_keys=ON;PRAGMA synchronous=FULL");result=commitImport(db,source,plan,mediaMap,jobId);}finally{db.close();source.close();}
   }else result=workerData.action==="export"?await exportBackup({...workerData.options,progress}):await validateBackup({...workerData.options,progress});
   parentPort.postMessage({result});
 }catch(error){parentPort.postMessage({error:{message:error.message,code:error.code??"BACKUP_FAILED"}});}

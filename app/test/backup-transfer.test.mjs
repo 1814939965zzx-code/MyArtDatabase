@@ -217,6 +217,20 @@ test("导入应用失败时保留真实错误，不被回滚结果覆盖",async(
   }finally{a?.db.close();b?.db.close();await rm(root,{recursive:true,force:true});}
 });
 
+test("导入提交遇到并发读事务会等待锁释放，不因默认零超时失败",async()=>{
+  const root=await mkdtemp(path.join(tmpdir(),"artdb-busy-"));let a,b;
+  try{
+    a=await instance(root,"a");b=await instance(root,"b");a.db.exec("INSERT INTO projects(id,name) VALUES('p','P')");
+    const ex=a.jobs.startExport("busy-export-1",{type:"all"});await a.jobs.waitForIdle();const job=await upload(b,a.jobs.file(ex.id),"busy-upload-1");
+    const blocker=new DatabaseSync(b.dbPath,{readOnly:true});blocker.exec("BEGIN");blocker.prepare("SELECT COUNT(*) AS n FROM assets").get();
+    let released=false,releasing=false;
+    const release=()=>{if(released)return;released=true;clearInterval(timer);blocker.exec("COMMIT");blocker.close();};
+    const timer=setInterval(()=>{const state=b.jobs.get(job.id)?.state;if(state==="applying"&&!releasing){releasing=true;setTimeout(release,100);}else if(state==="failed"||state==="completed")release();},2);
+    b.jobs.apply(job.id,choices(job));await b.jobs.waitForIdle();clearInterval(timer);if(!released)release();
+    assert.equal(b.jobs.get(job.id).state,"completed",JSON.stringify(b.jobs.get(job.id)));assert.equal(released,true);
+  }finally{a?.db.close();b?.db.close();await rm(root,{recursive:true,force:true});}
+});
+
 test("ZIP拒绝重复路径、符号链接、过高压缩比与路径穿越",async()=>{
   const root=await mkdtemp(path.join(tmpdir(),"artdb-zip-"));
   const pack=async(name,add)=>{const file=path.join(root,name+".zip"),zip=new yazl.ZipFile();const done=pipeline(zip.outputStream,createWriteStream(file));add(zip);zip.end({forceZip64Format:true});await done;return file;};

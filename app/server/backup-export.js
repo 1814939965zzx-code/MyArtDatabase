@@ -59,6 +59,7 @@ export async function exportBackup({dbPath,mediaRoot,directory,scope,reserveByte
   try{
     await requireSpace(directory,(await stat(dbPath)).size*4,reserveBytes);
     source=new DatabaseSync(dbPath,{readOnly:true});
+    source.exec("PRAGMA busy_timeout=30000");
     // Maintenance has already stopped business writes, so copy only whitelisted business
     // tables directly. A full VACUUM snapshot would temporarily put account tables,
     // password hashes and sessions into the persistent job directory.
