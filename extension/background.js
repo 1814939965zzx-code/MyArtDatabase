@@ -407,9 +407,10 @@ async function sha256Hex(bytes) {
 // ---- 服务器通信 ----
 
 class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, duplicate = false) {
     super(message || "请求失败（HTTP " + status + "）");
     this.status = status;
+    this.duplicate = duplicate;
   }
 }
 
@@ -435,7 +436,14 @@ async function api(serverUrl, token, path, init = {}, originatingEpoch) {
   } catch {
     // 非 JSON 响应
   }
-  if (!res.ok) { if(body?.code==="DATA_EPOCH_MISMATCH") serverEpochs.delete(key); throw new ApiError(res.status, body?.error); }
+  if (!res.ok) {
+    if (body?.code === "DATA_EPOCH_MISMATCH") {
+      serverEpochs.delete(key);
+      throw new ApiError(res.status, "素材库数据已更新，请重新右键采集");
+    }
+    const duplicate = path === "/api/uploads" && res.status === 409 && Boolean(body?.duplicate?.id);
+    throw new ApiError(res.status, body?.error, duplicate);
+  }
   return body;
 }
 
@@ -507,7 +515,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: false, error: "未知请求" });
       }
     } catch (error) {
-      sendResponse({ ok: false, error: error.message, status: error.status || 0 });
+      sendResponse({ ok: false, error: error.message, status: error.status || 0, duplicate: error.duplicate === true });
     }
   })();
   return true;

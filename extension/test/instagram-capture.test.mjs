@@ -382,3 +382,33 @@ test('菜单打开后帖子容器变化，不改变右键时记录的图片来�
     : originalClosest(selector);
   assert.equal((await api.resolveMedia()).pageUrl, 'https://www.instagram.com/p/ORIGINAL/');
 });
+
+test('上传仅在 409 包含重复素材 ID 时提示已存在，版本及配置冲突需重新采集', async () => {
+  for (const [body, changed, duplicate, message] of [
+    [{ error: '发现完全相同的素材', duplicate: { id: 'existing' } }, false, true, /完全相同/],
+    [{ code: 'DATA_EPOCH_MISMATCH' }, false, false, /重新右键采集/],
+    [{ error: '其他冲突' }, false, false, /其他冲突/],
+    [null, true, false, /配置已变化/],
+  ]) {
+    let listener;
+    let calls = 0;
+    const context = vm.createContext({
+      Headers, FormData, Blob,
+      chrome: {
+        runtime: { onInstalled: { addListener: noop }, onStartup: { addListener: noop },
+          onMessage: { addListener: fn => { listener = fn; } } },
+        contextMenus: { removeAll: noop, onClicked: { addListener: noop } },
+        storage: { local: { get: async () => ({ serverUrl: 'http://test', token: changed ? 'new' : 'token' }) } },
+      },
+      fetch: async () => { calls++; return Response.json(body, { status: 409 }); },
+    });
+    vm.runInContext(backgroundSource, context);
+    vm.runInContext(`sessions.set(1, { at: Date.now(), serverUrl: 'http://test', token: 'token',
+      dataEpoch: 'original', bytes: new Uint8Array([1]), mime: 'image/png' })`, context);
+    const reply = await new Promise(resolve => listener({ type: 'upload', projectId: 'p' }, { tab: { id: 1 } }, resolve));
+    assert.equal(reply.status, 409);
+    assert.equal(reply.duplicate, duplicate);
+    assert.match(reply.error, message);
+    assert.equal(calls, changed ? 0 : 1);
+  }
+});

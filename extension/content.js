@@ -940,7 +940,11 @@
     }
     if (reply.status === 409) {
       closePanel();
-      showToast("已存在，未保存（素材库中已有相同图片）", "info");
+      if (reply.duplicate) {
+        showToast("已存在，未保存（素材库中已有相同文件）", "info");
+      } else {
+        showToast(reply.error || "保存冲突，请重新右键采集", "error");
+      }
       return;
     }
     if (reply.status === 401) {

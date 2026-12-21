@@ -4,7 +4,7 @@
 
 ## 安装（zip 安装包方式，推荐）
 
-1. 拿到 `extension/release/artdb-extension-v0.1.5.zip`（或用 `extension/build.ps1` 重新打包）；
+1. 拿到 `extension/release/artdb-extension-v0.1.6.zip`（或用 `extension/build.ps1` 重新打包）；
 2. 解压到任意目录（如 `D:\artdb-extension`），确认该目录下有 `manifest.json`；
 3. 打开 Chrome 访问 `chrome://extensions/`，右上角开启「开发者模式」；
 4. 点「加载已解压的扩展程序」，选择**解压出的那个目录**（不是 zip）；
@@ -39,7 +39,7 @@ Instagram 采集回归测试（仓库根目录执行）：`node --test extension
 
 ## 依赖的服务端能力
 
-数据库备份功能启用后需使用 0.1.5 及以上版本。每次采集绑定当时的数据代次，导入切换数据后旧面板必须重新右键采集；扩展不自动重发上传，插件令牌不能调用备份接口。
+数据库备份功能启用后至少需要 0.1.5。建议使用 0.1.6 及以上版本，以区分文件重复和数据版本冲突。更新时覆盖原解压目录，在扩展管理页点击重新加载，再刷新采集网页。每次采集绑定当时的数据代次，导入切换数据后旧面板必须重新右键采集；扩展不自动重发上传，插件令牌不能调用备份接口。
 
 - 鉴权：`Authorization: Bearer <令牌>` 与 Cookie 会话等效（服务端需实现 `api_tokens` 体系，见 `requirements/EXTENSION.md`）；
 - `POST /api/uploads/check`：查重（扩展以 `{sha256}` 调用，服务端 projectId 已放宽为可选）；
